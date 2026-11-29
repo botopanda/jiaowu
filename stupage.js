@@ -8,6 +8,7 @@
 const SP_TABS = [['home', '总览'], ['tl', '按时间看'], ['month', '计划与月度反馈'], ['score', '成绩'], ['target', '升学'], ['data', '资料'], ['parent', '家长视角']];
 const SP_OLD = {info: 'home', fb: 'tl', fu: 'tl', note: 'tl', mp: 'month', review: 'month', profile: 'data', pfview: 'parent', board: 'parent'};
 
+const SP_URG = /不满意|改期|请假|出愿|截止|没写反馈/;   // 「要处理的事」里算「要马上处理」的字眼
 function studentModal(id, tab){
   if (tab === 'board') S.parView = 'board'; if (tab === 'pfview') S.parView = 'pf';
   const t = SP_OLD[tab] || tab || 'home', moved = S.page !== 'student' || S.stuId !== id || S.stuTab !== t;
@@ -65,12 +66,16 @@ function spHome(s){
   const mu = (typeof MSGS !== 'undefined' ? MSGS : []).filter(m => m.student_id === id && !m.read_at).length;
   if (mu) todo.push(['seal', `${mu} 条学生 / 家长留言没读`, 'data-act="page" data-v="msgs"']);
   fusOf(id).filter(f => f.next_date && f.confirm !== '已确认' && f.next_date <= addDay(TODAY, 7)).forEach(f =>
-    todo.push([f.next_date < TODAY ? 'seal' : 'warn', `跟进：${tlClip(f.next_action || f.task || f.type, 24)}（${fmtYMD(f.next_date)}）`, `data-act="fu-edit" data-v="${f.id}"`]));
+    todo.push([f.next_date < TODAY ? 'seal' : 'warn', `跟进：${tlClip(f.next_action || f.task || f.type, 24)}（${fmtYMD(f.next_date)}）`, `data-act="fu-edit" data-v="${f.id}"`,
+      f.next_date <= TODAY || SP_URG.test(`${f.next_action || ''} ${f.task || ''} ${f.type || ''}`) ? 'u' : 'c']));   // 第 4 个：这条跟进归哪一档（今天到期、已过期的一律马上处理）
   const rv = reviewOf(id, ym), day = +TODAY.slice(8);
   if (isAdmin() && day >= 20 && rv?.status !== '已完成') todo.push(['warn', `${+ym.slice(5)} 月给家长的反馈还没完成`, `data-act="rv-open" data-v="${id}|${ym}"`]);
   const active = cs.filter(c => c.active), nPlan = active.filter(c => planText(c.id, nx)).length;
   if (day >= 20 && active.length && nPlan < active.length) todo.push(['warn', `${+nx.slice(5)} 月计划还有 ${active.length - nPlan} 门课没写`, `data-act="stu-tab" data-v="${id}|month"`]);
-  const todoBox = todo.length ? `<div class="sp-todo">${todo.map(([c, t, a]) => `<button class="sp-ti ${c}" ${a}><span>${esc(t)}</span><b>›</b></button>`).join('')}</div>`
+  // 2026-11-30：分两档——「要马上处理」保持醒目的颜色；「其他待办」（反馈待审批、作业没交、月计划、月度反馈、跟进）用灰色，免得满眼都是警报
+  const urg = todo.filter(([, t, , g]) => g ? g === 'u' : SP_URG.test(t)), calm = todo.filter(x => !urg.includes(x));
+  const spTi = cls => ([c, t, a]) => `<button class="sp-ti ${cls || c}" ${a}><span>${esc(t)}</span><b>›</b></button>`;
+  const todoBox = todo.length ? `<div class="sp-todo">${urg.length ? `<div class="sp-tl">要马上处理</div>${urg.map(spTi('')).join('')}` : ''}${calm.length ? `<div class="sp-tl">其他待办</div>${calm.map(spTi('calm')).join('')}` : ''}</div>`
     : '<div class="sh-empty">没有要处理的事 👍</div>';
   // 接下来的课
   const up = lsOfS(id).filter(l => l.status === 'scheduled' && l.date >= TODAY).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).slice(0, 4);

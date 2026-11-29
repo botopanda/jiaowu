@@ -689,7 +689,7 @@ function v2PHome(s){
     <div class="v2-rings">
     ${total ? ring('已上课', doneN, `/ ${total} 节`, lesTail, doneN / total * 100) : ring('已上课', '—', '', lsOfS(s.id).some(l => l.date.startsWith(ym)) ? '这个月排的课都取消了' : '这个月还没有排课', 0)}
     ${ring('已交作业', fsM.length ? hwOkN : '—', fsM.length ? `/ ${fsM.length} 份` : '', fsM.length ? `提交率 ${st.hwOk}%` : '这个月还没有到期的作业', fsM.length ? st.hwOk : 0, st.hwOk >= 80 ? 'ok' : 'warn')}
-    ${ring('请假', lvN, '次', lvLater ? `后面还请了 ${lvLater} 次` : (full ? '到今天全勤' : ''), !total ? 0 : lvN ? lvN / total * 100 : (full ? 100 : 0), lvN ? 'warn' : 'ok')}
+    <div class="v2-ring badge ${lvN ? 'warn' : 'ok'}" data-p="${!total ? 0 : lvN ? Math.round(lvN / total * 100) : (full ? 100 : 0)}"><div class="g"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bd" cx="50" cy="50" r="46"/></svg><div class="c"><b>${lvN}</b><small>次</small></div></div><div class="n">请假</div>${(n => n ? `<div class="s">${n}</div>` : '')(lvLater ? `后面还请了 ${lvLater} 次` : full ? '到今天全勤' : (!lvN && pendN ? `有 ${pendN} 节等老师确认` : ''))}</div>
     </div>
     <button type="button" class="v2-rps" data-act="tab" data-v="c"><span>现在：要交 <b class="${nTodo ? 'warn' : ''}">${nTodo}</b> 份 · 等批改 <b>${nWait}</b> 份 · 批改好了 <b>${nOk}</b> 份</span><span class="v2-link">看作业 ›</span></button>
     ${v2PReview(s)}
@@ -731,7 +731,7 @@ function v2Filter(id){
   const ct = box.querySelector('.v2-count'); if (ct){ ct.dataset.orig ??= ct.textContent; ct.textContent = q ? `搜到 ${n} 个` : ct.dataset.orig; }
   box.querySelectorAll('.v2-bulk').forEach(b => b.hidden = !!q);
 }
-function v2After(){ document.querySelectorAll('[data-v2q]').forEach(i => v2Filter(i.dataset.v2q)); if (typeof v2PeekDraw === 'function') v2PeekDraw(); }   // 2026-11-28：开着学生速览时，页面重画以后速览也跟着更新
+function v2After(){ document.querySelectorAll('[data-v2q]').forEach(i => v2Filter(i.dataset.v2q)); if (typeof v2PeekDraw === 'function') v2PeekDraw(); v2TdFold(); }   // 2026-11-28：开着学生速览时，页面重画以后速览也跟着更新
 const v2Dirty = () => !!document.querySelector('.v2-det[data-dirty]');
 document.addEventListener('input', e => {
   const i = e.target.closest?.('[data-v2q]');
@@ -872,3 +872,23 @@ async function v2Stats(){
 // 2026-11-29：学生首页——刚在这里传过照片的作业记下来（留在首页接着传别的页）；点了「交好了 / 我完成了」或撤回，就不用再留
 document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.change === 'file-up' && t.dataset.purpose === 'hw' && t.closest && t.closest('.v2-sh')) (S.hwKeep ??= new Set()).add(t.dataset.ref); }, true);
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="hw-done"], [data-act="hw-undo"]'); if (a && S.hwKeep) S.hwKeep.delete(a.dataset.v); }, true);
+
+// 2026-11-30：「待处理 → 全部」先看摘要——反馈只显示两行，点「展开全文」再看三段；改期卡片点「处理改期」才展开改时间的表单和老师那一周的课。
+//   点开过的记在 S.v2tdOpen 里，重画以后还开着；卡片里已经写了东西的不收（免得看不到自己写的）。单看某一类（点上面的分类）时照旧全部展开
+function v2TdFold(){
+  if (typeof S === 'undefined' || S.page !== 'todo' || window.V2_TD_NOFOLD || ((S.v2chip || {}).todo || 'all') !== 'all') return;
+  const open = S.v2tdOpen || (S.v2tdOpen = new Set());
+  const touched = c => [...c.querySelectorAll('input, select, textarea')].some(i => i.type !== 'hidden' && i.type !== 'file' && (i.tagName === 'SELECT' ? [...i.options].some(o => o.selected !== o.defaultSelected) : i.value !== i.defaultValue));
+  document.querySelectorAll('.v2-td article.card.fb').forEach(c => { if (c.dataset.fold) return; const w = c.closest('.v2-tdi'), b = c.querySelector('[data-act="approve"][data-v], [data-act="edit"][data-v]'), id = 'f:' + ((w && /^td-f:/.test(w.id) ? w.id.slice(5) : '') || (b ? b.dataset.v.split('|')[0] : '')); c.dataset.fold = id;   // 认的是这条反馈的编号（不是学生的）
+    const secs = [...c.querySelectorAll(':scope > .sec')]; if (!secs.length) return;
+    const isOpen = open.has(id) || touched(c), sum = document.createElement('div'); sum.className = 'v2-fbsum';
+    sum.innerHTML = `<div class="t">${esc(secs.map(x => (x.querySelector('p') || x).textContent.trim()).filter(Boolean).join(' ／ '))}</div><button type="button" class="v2-link" data-act="v2-tdx" data-v="${esc(id)}" aria-expanded="${isOpen}">${isOpen ? '收起 ‹' : '展开全文 ›'}</button>`;
+    secs[0].before(sum); c.classList.toggle('fold', !isOpen); });
+  document.querySelectorAll('.v2-td .v2-tdi > section.card').forEach(c => { if (c.dataset.fold || !c.querySelector(':scope > .fields')) return; const b = c.querySelector('[data-act="req-ok"]'), id = 'q:' + (b ? b.dataset.v : ''); c.dataset.fold = id;
+    if (open.has(id) || touched(c)) return; c.classList.add('rq-fold');
+    const d = document.createElement('div'); d.className = 'row v2-rqx'; d.innerHTML = `<button type="button" class="btn pri sm" data-act="v2-tdx" data-v="${esc(id)}">处理改期 ›</button><span class="muted xs">点开再选新时间、看老师那一周的空档</span>`; c.appendChild(d); });
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="v2-tdx"]'); if (!a) return;
+  const open = S.v2tdOpen || (S.v2tdOpen = new Set()), id = a.dataset.v, c = a.closest('[data-fold]'); open.has(id) ? open.delete(id) : open.add(id); if (!c) return;
+  if (id[0] === 'f') { c.classList.toggle('fold', !open.has(id)); a.textContent = open.has(id) ? '收起 ‹' : '展开全文 ›'; a.setAttribute('aria-expanded', open.has(id)); }
+  else { c.classList.remove('rq-fold'); const x = a.closest('.v2-rqx'); if (x) x.remove(); const f = c.querySelector('input[type="date"]'); if (f) f.focus({ preventScroll: true }); } });

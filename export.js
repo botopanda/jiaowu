@@ -217,7 +217,7 @@ async function mrOpen(sid, ym){
     const url = (await mrCanvas(sid, ym)).toDataURL('image/png'), s = stu(sid), [y, m] = ym.split('-').map(Number);
     openModal(`<div class="row" style="justify-content:space-between;align-items:center"><h3 style="font-size:17px;margin:0">学习月报</h3>
         <span class="row"><button class="btn sm" data-act="mr-m" data-v="-1" aria-label="上个月">‹</button><b class="num">${y}.${pad(m)}</b><button class="btn sm" data-act="mr-m" data-v="1" aria-label="下个月" ${ym >= TODAY.slice(0, 7) ? 'disabled' : ''}>›</button></span></div>
-      <div class="muted small" style="margin-top:6px">手机上：<b>长按图片</b>保存或直接发给家长。电脑上：点「下载图片」。只用了教务审核过的反馈。</div>
+      <div class="muted small" style="margin-top:6px">${typeof PRO === 'function' && PRO() ? '手机上：<b>长按图片</b>保存到相册，或者直接转发到家庭群。电脑上：点「下载图片」。' : '手机上：<b>长按图片</b>保存或直接发给家长。电脑上：点「下载图片」。只用了教务审核过的反馈。'}</div>
       <img src="${url}" alt="${esc(s.name)} ${y}年${m}月学习月报" style="display:block;width:100%;max-width:420px;height:auto;margin:10px auto;border:1px solid var(--line);border-radius:8px">
       <div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">关闭</button><a class="btn pri" href="${url}" download="${esc(s.name)}_${y}年${m}月学习月报.png">下载图片</a></div>`, true);
   } catch(err) { toast('月报没生成出来：' + err.message, true); }

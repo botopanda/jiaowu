@@ -1115,3 +1115,9 @@ a.btn.meet-go{gap:0}
 
 /* 交作业时给老师带的一句话（2026-11-29） */
 .hw-note{display:block;width:100%;box-sizing:border-box;margin:8px 0 6px;font-size:13.5px}
+
+/* 学生档案「要处理的事」分两档（2026-11-30）：这个月要做完的用灰色 */
+.sp-tl{font-size:12px;font-weight:700;color:var(--muted);margin:8px 2px 2px}
+.sp-tl:first-child{margin-top:0}
+.sp-ti.calm::before{background:#9aa5b1!important}
+
