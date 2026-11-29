@@ -126,7 +126,7 @@ function meetNoteSync(){
 }
 document.addEventListener('input', e => { if (e.target?.id === 'mt-url') meetNoteSync(); });
 
-const meetBack = lid => mtFrom === 'todo' ? meetTodoModal() : lessonModal(lid);
+const meetBack = lid => mtFrom === 'todo' ? meetTodoModal() : mtFrom === 'today' ? closeModal() : lessonModal(lid);   // 2026-11-29：从老师首页「今天的课」点进来的，填完直接关掉（以前会弹出调课 / 删课的窗口）
 document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const k = a.dataset.act, v = a.dataset.v || '';

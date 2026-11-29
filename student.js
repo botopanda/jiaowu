@@ -102,7 +102,7 @@ function sTodo(s){
     `<button class="todo-i" data-act="tab" data-v="${t}"><span class="todo-dot ${cls}"></span><span class="grow">${txt}</span><span class="todo-go">${btn} ›</span></button>`).join('')}</div></section>`;
 }
 function sCountdown(s){
-  const ev = targetsOf(s.id).map(t => ({t, nx: nextEventOf(t)})).filter(x => x.nx).sort((a, b) => a.nx.days - b.nx.days).slice(0, 3);
+  const ev = targetsOf(s.id).filter(t => t.doc_status !== '已放弃').map(t => ({t, nx: nextEventOf(t)})).filter(x => x.nx).sort((a, b) => a.nx.days - b.nx.days).slice(0, 3);
   if (!ev.length) return '';
   return `<section class="card"><div class="row"><h3 class="sh-h" style="margin-right:auto">出愿倒计时</h3><button class="btn sm" data-act="tab" data-v="e">全部目标 ›</button></div>
     <div class="cd-list">${ev.map(({t, nx}) => `<div class="cd-i"><div class="cd-n ${nx.days <= 14 ? 'hot' : ''}"><b>${nx.days}</b><small>天</small></div>
@@ -115,19 +115,19 @@ const sSched = s => `<div class="muted xs">${PRO() ? '点某一天看当天的�
 /* ───────── 作业：平时收起，点「我完成了」再填 ───────── */
 function sHomework2(s){
   const cur = latestHw(s.id), todo = cur.filter(f => !f.hw_sub), done = cur.filter(f => f.hw_sub);
-  const older = fbOfS(s.id).filter(f => !cur.includes(f) && hasHw(f)).slice(-12).reverse(), olderUn = older.filter(f => !f.hw_sub && cOfF(f)?.active !== false).length;   // 和 hwGroups 一个算法（首页的数字用的是它）
+  const rest = fbOfS(s.id).filter(f => !cur.includes(f) && hasHw(f)), older = rest.filter((f, i) => i >= rest.length - 12 || !f.hw_sub || !f.hw_fb).reverse(), olderUn = older.filter(f => !f.hw_sub && cOfF(f)?.active !== false).length;   // 和 hwGroups 一个算法（首页的数字用的是它）
   const ro = PRO(), who = ro ? '孩子' : '我';
   const item = (f, now0) => { const l = L(f.lesson_id), c = course(l.course_id), now = now0 && !ro;
     return `<div class="les hw-i" style="--hc:${hue(c.subject)}"><div style="min-width:0;flex:1">
       <div class="row xs">${subjTag(c.subject)}<span class="muted">${esc(tName(c.teacher_id))} · ${sMD(l.date)} 布置</span><span style="margin-left:auto" class="tag ${f.hw_fb?'ok':f.hw_sub?'blue':'warn'}">${f.hw_fb?'已批改':f.hw_sub?'已交':'未交'}</span></div>
       <div class="hw-t">${esc(f.hw)}</div>${fileList(f.id,'hwref','老师给的作业图片')}
-      ${now && !f.hw_sub ? `<div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
-      ${now && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
+      ${now && !f.hw_sub ? `<input type="text" id="hw-${f.id}" class="hw-note" value="${esc((S.hwNote && S.hwNote[f.id]) ?? f.hw_note ?? '')}" placeholder="给老师带句话（选填）" maxlength="200"><div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
+      ${now && f.hw_sub && !f.hw_fb ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
       ${fileList(f.id,'hw',`${who}交的作业`)}${fileList(f.id,'grade','老师的批改')}
       ${f.hw_note?`<div class="muted xs">${who}说：${esc(f.hw_note)}</div>`:''}${f.hw_fb?`<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>`:''}</div></div>`; };
-  return `${todo.length ? `<div class="dg">还没交 · ${todo.length} 份</div>${todo.map(f => item(f, true)).join('')}` : olderUn ? `<div class="card todo-ok"><b>这次的作业交了</b><span class="muted small">下面还有 ${olderUn} 份以前没交的</span></div>` : '<div class="card todo-ok"><b>作业都交了</b><span class="muted small">新作业会出现在这里</span></div>'}
+  return `${todo.length ? `<div class="dg">还没交 · ${todo.length} 份</div>${todo.map(f => item(f, true)).join('')}` : olderUn ? `<div class="card todo-ok"><b>这次的作业交了</b><span class="muted small">下面还有 ${olderUn} 份以前没交的</span></div>` : '<div class="card todo-ok"><b>目前没有要交的作业</b><span class="muted small">新作业会出现在这里</span></div>'}
   ${done.length ? `<div class="dg">这次的作业 · 已交</div>${done.map(f => item(f, true)).join('')}` : ''}
-  ${older.length ? `<details class="sh-more" ${olderUn && !ro ? 'open' : ''}><summary>以前的作业（${older.length}）${olderUn ? `· ${olderUn} 份没交，可以补交` : ''}</summary>${older.map(f => item(f, !f.hw_sub || !f.hw_fb)).join('')}</details>` : ''}`;
+  ${older.length ? `<details class="sh-more" ${olderUn && !ro ? 'open' : ''}><summary>以前的作业（${older.length}）${olderUn ? `· ${olderUn} 份没交，可以补交` : ''}</summary>${older.map(f => item(f, cOfF(f)?.active !== false && (!f.hw_sub || !f.hw_fb))).join('')}</details>` : ''}`;
 }
 
 /* ───────── 上课记录：一行一节，点开看全文；没确认的放最上面 ───────── */

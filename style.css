@@ -1112,3 +1112,6 @@ a.btn.meet-go{gap:0}
 .rv-fb p{margin:0}
 .rv-fb .m{color:var(--muted);font-size:12.5px}
 .rv-fb .no{color:var(--warn)}
+
+/* 交作业时给老师带的一句话（2026-11-29） */
+.hw-note{display:block;width:100%;box-sizing:border-box;margin:8px 0 6px;font-size:13.5px}

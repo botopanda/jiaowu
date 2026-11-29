@@ -151,9 +151,11 @@ const paySig = d => `${payAmtTxt(d.amt)}（${d.rows.length} 节 ${hTxt(d.h)} 小
 function payButtons(tid, ym){
   if (isOwner() && S.book === 'all') return '<span class="muted xs">右上角切到「Project K」或「Panda」再审核、结算</span>';
   const p = payOf(tid, ym);
+  // 2026-11-29：课程上没填单价的课按 0 元算——结算前在按钮旁边说一声（普通教务建课不能填单价，管理忘了补就会 0 元结清）
+  const zr = p.settled_at ? 0 : payDetail(tid, ym).rows.filter(r => !(+r.rate > 0)).length, zt = zr ? `<span class="tag warn" title="课程上没填单价，这几节按 0 元算。到「学生档案 → 课程」里补上单价">${zr} 节课没填单价</span>` : '';
   if (p.settled_at) return `<span class="muted xs">${esc(p.settled_by || '')} ${bjAt(p.settled_at).slice(5,10).replace('-','/')} 结算</span><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|settled|0">撤销结算</button>`;
-  if (p.reviewed_at) return `<span class="muted xs">${esc(p.reviewed_by || '')} 已审核</span><button class="btn gold sm" data-act="pay" data-v="${tid}|${ym}|settled|1" data-sig="${esc(paySig(payDetail(tid, ym)))}">结算完成</button><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|reviewed|0">撤销审核</button>`;
-  return `<button class="btn pri sm" data-act="pay" data-v="${tid}|${ym}|reviewed|1">审核通过</button>`;
+  if (p.reviewed_at) return `${zt}<span class="muted xs">${esc(p.reviewed_by || '')} 已审核</span><button class="btn gold sm" data-act="pay" data-v="${tid}|${ym}|settled|1" data-sig="${esc(paySig(payDetail(tid, ym)))}">结算完成</button><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|reviewed|0">撤销审核</button>`;
+  return `${zt}<button class="btn pri sm" data-act="pay" data-v="${tid}|${ym}|reviewed|1">审核通过</button>`;
 }
 
 document.addEventListener('click', async e => {
@@ -165,7 +167,8 @@ document.addEventListener('click', async e => {
       if (what === 'settled' && on === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 2026-11-23：页面开久了，别拿旧数据算结算明细
         const was = a.dataset.sig || '', now = paySig(payDetail(tid, ym));
         if (was && was !== now) { render(); toast(`这位老师这个月的课刚刚有变动：页面上是 ${was}，现在是 ${now}。已经刷新了明细，请核对后再点「结算完成」`, true, 12000); return; }
-        if (!confirm(`给 ${tea(tid).name} 标记 ${ymLabel(ym)} 结算完成？\n\n${now}\n\n存下来的就是这个数。`)) { render(); return; } }
+        const zero = payDetail(tid, ym).rows.filter(r => !(+r.rate > 0)).length;
+        if (!confirm(`给 ${tea(tid).name} 标记 ${ymLabel(ym)} 结算完成？\n\n${now}\n\n${zero ? `注意：其中 ${zero} 节课没填单价，是按 0 元算的。要补单价请点「取消」。\n\n` : ''}存下来的就是这个数。`)) { render(); return; } }
       await act('pay_mark', {tid, month: ym, what, on_: on === '1', ...(isOwner() ? {ledger: curBook()} : {}), ...(what === 'settled' && on === '1' ? {detail: payDetail(tid, ym)} : {})}, what === 'settled' ? (on === '1' ? '已标记结算完成' : '已撤销结算') : (on === '1' ? '已审核' : '已撤销审核')); }
     if (a.dataset.act === 'makeup') { const [lid, on] = v.split('|'); await act('admin_update_lesson', {lid, d: {makeup: on === '1'}}, ME().role==='teacher' ? '已提交申请，教务批准后生效' : on === '1' ? '已标为补课' : '已取消补课标记'); lessonModal(lid); }
   } catch(err) { /* act() 已经提示过 */ }

@@ -337,7 +337,7 @@ function v2TodoItems(){
   if (isTop()) DB.feedbacks.filter(f => f.status === 'pending').forEach(f => { const l = L(f.lesson_id), c = l && course(l.course_id); if (!c) return;
       out.push({k: 'f:' + f.id, g: 'fb', d: l.date, sid: c.student_id, name: stu(c.student_id).name, line: `${esc(tea(c.teacher_id).name)} · ${md(l.date)} ${esc(c.subject)}的反馈`, flag: ['审批', 'blue']}); });
   needFb().forEach(l => { const c = course(l.course_id);
-      out.push({k: 'l:' + l.id, g: 'pend', d: l.date, sid: c.student_id, name: stu(c.student_id).name, line: `${esc(tea(c.teacher_id).name)} · ${md(l.date)} ${esc(c.subject)} · ${dBetween(l.date, TODAY)} 天没写反馈`, flag: ['待确认', 'warn']}); });
+      out.push({k: 'l:' + l.id, g: 'pend', d: l.date, sid: c.student_id, name: stu(c.student_id).name, line: `${esc(tea(c.teacher_id).name)} · ${md(l.date)} ${esc(c.subject)} · ${dBetween(l.date, TODAY) ? dBetween(l.date, TODAY) + ' 天没写反馈' : '今天刚下课，还没写反馈'}`, flag: ['待确认', 'warn']}); });
   out.sort((a, b) => (a.d < TODAY ? 0 : 1) - (b.d < TODAY ? 0 : 1) || a.d.localeCompare(b.d));
   const mu = typeof msgUnread === 'function' ? msgUnread() : 0, fuDue = (DB.followups || []).filter(f => f.next_date && f.confirm !== '已确认' && f.next_date <= TODAY).length;
   if (typeof pgMsgs === 'function') out.push({k: 'msg', g: 'other', n: mu, ava: '留', name: '学生留言', line: mu ? `${mu} 条还没看` : '没有新留言', flag: mu ? [`${mu}`, 'blue'] : null});
@@ -489,7 +489,7 @@ function v2TToday(t){
     else if (started){ cls = 'now'; sub = `<small>上课中 · 到 ${l.end}${note}</small>`; btn = go || wBtn(l, '先写反馈'); }
     else { const m = mins(l.start) - mins(n), when = m <= 60 ? `${m} 分钟后开始` : `${l.start} 开始`; if (m <= 30) cls = 'now';
       if (link){ sub = `<small>${when}${note}</small>`; btn = go; }
-      else { sub = `<small class="warn">${when} · 还没填上课链接</small>`; btn = `<button type="button" class="btn sm" data-act="mt-open" data-v="${l.id}">＋ 填链接</button>`; } }
+      else { sub = `<small class="warn">${when} · 还没填上课链接</small>`; btn = `<button type="button" class="btn sm" data-act="mt-open" data-from="today" data-v="${l.id}">＋ 填链接</button>`; } }
     return `<div class="v2-tdr ${cls}" style="--hc:${hue(c.subject)}"><button type="button" class="tx" data-act="${f ? 't-fb' : 'lesson'}" data-v="${f ? f.id : l.id}"><b>${today ? `${l.start}–${l.end}` : `${md(l.date)} 周${WD[pd(l.date).getDay()]}`}</b><span>${esc(stu(c.student_id).name)} · ${esc(c.subject)}${l.kind ? ` · ${esc(l.kind)}` : ''}</span>${sub}</button>${btn}</div>`; };
   const old = cand.filter(l => l.date < TODAY).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));   // 以前没写完的：新的在上
   const nx = tl.length ? null : v2Next(mine)[0];
@@ -634,17 +634,20 @@ function v2SNext(l){
 }
 function v2SHome(s){
   const h = +nowBJ().slice(0, 2), greet = h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好';
-  const up = v2Next(lsOfS(s.id)), G = hwGroups(s.id), un = [...G.now, ...G.late], nc = sUnConfirm(s);
+  const up = v2Next(lsOfS(s.id)), upN = up.filter(l => !isDone(l)), G = hwGroups(s.id), un = [...G.now, ...G.late], nc = sUnConfirm(s);
+  // 2026-11-29：传第一张照片时数据库就把这份作业算「已交」了——刚在首页传过的留在这里，接着传别的页，传完点「交好了」（以前卡片马上消失）
+  const kept = G.wait.filter(f => S.hwKeep && S.hwKeep.has(f.id));
   const self = sSelfDue(s) ? `<button type="button" class="v2-strip" data-act="v2-self"><span>${+TODAY.slice(5, 7)} 月的自我评价还没写：这个月学得怎么样？</span><span class="v2-link">去写 ›</span></button>` : '';
   const hwCard = f => { const l = L(f.lesson_id), c = course(l.course_id);
     return `<div class="v2-hwc" style="--hc:${hue(c.subject)}"><div class="m">${subjTag(c.subject)}<span>${esc(tName(c.teacher_id))} · ${md(l.date)} 布置${G.late.includes(f) ? ' · 以前没交的' : ''}</span></div>
-      <div class="h">${esc(f.hw)}</div>${fileList(f.id, 'hwref', '老师给的作业图片')}
-      <div class="r">${uploadBtn('hw', f.id, '上传作业照片')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div></div>`; };
-  const hwBox = un.length ? `<div class="v2-lab">要交的作业 · ${un.length} 份</div>${un.slice(0, 3).map(hwCard).join('')}${un.length > 3 ? `<button type="button" class="v2-rowb" data-act="tab" data-v="c">还有 ${un.length - 3} 份没交<span>全部 ›</span></button>` : ''}` : '';
+      <div class="h">${esc(f.hw)}</div>${fileList(f.id, 'hwref', '老师给的作业图片')}${f.hw_sub ? fileList(f.id, 'hw', '我交的作业') + '<div class="m"><span>照片已经传上去了。还有别的页就接着传，传完点「交好了」</span></div>' : ''}
+      <input type="text" id="hw-${f.id}" class="hw-note" value="${esc((S.hwNote && S.hwNote[f.id]) ?? f.hw_note ?? '')}" placeholder="给老师带句话（选填）" maxlength="200">
+      <div class="r">${uploadBtn('hw', f.id, f.hw_sub ? '再传几张' : '上传作业照片')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">${f.hw_sub ? '交好了' : '我完成了'}</button></div></div>`; };
+  const hwBox = un.length || kept.length ? `<div class="v2-lab">${un.length ? `要交的作业 · ${un.length} 份` : '刚交的作业'}</div>${kept.map(hwCard).join('')}${un.slice(0, 3).map(hwCard).join('')}${un.length > 3 ? `<button type="button" class="v2-rowb" data-act="tab" data-v="c">还有 ${un.length - 3} 份没交<span>全部 ›</span></button>` : ''}` : '';
   const cfBox = nc.length ? `<div class="v2-lab">要你确认 · ${nc.length} 节</div>${nc.slice(-2).reverse().map(f => { const l = L(f.lesson_id), c = course(l.course_id);
       return `<div class="v2-hwc" style="--hc:${hue(c.subject)}"><div class="h">${md(l.date)} 周${WD[pd(l.date).getDay()]}的${esc(c.subject)}课，上得怎么样？</div><div class="m"><span>点一下就算确认上过了；满意不满意只给教务看</span></div>
         <div class="r"><button class="btn pri sm" data-act="confirm" data-v="${f.id}|满意">满意</button><button class="btn sm" data-act="confirm" data-v="${f.id}|不满意">不满意</button></div></div>`; }).join('')}${nc.length > 2 ? `<button type="button" class="v2-rowb" data-act="tab" data-v="d">还有 ${nc.length - 2} 节没确认<span>全部 ›</span></button>` : ''}` : '';
-  const clear = !un.length && !nc.length ? '<div class="v2-allok">作业都交了，课也都确认了 👍</div>' : '';
+  const clear = !un.length && !nc.length && !kept.length ? '<div class="v2-allok">作业都交了，课也都确认了 👍</div>' : '';
   const fs = fbOfS(s.id), lastF = fs[fs.length - 1], ym = TODAY.slice(0, 7), mLs = lsOfS(s.id).filter(l => l.date.startsWith(ym));
   const doneN = mLs.filter(isDone).length, leftN = mLs.filter(l => l.status === 'scheduled' && !isDone(l) && !isPend(l)).length;
   const more = `<details class="v2-fold v2-shm" ${(S.v2fold ?? !v2Phone()) ? 'open' : ''}><summary><b>老师最近说 · 这个月 · 学习计划</b><span class="v2-link"></span></summary><div class="v2-shb">
@@ -652,7 +655,7 @@ function v2SHome(s){
       ${v2Box('这个月', `<div class="v2-nums"><div><b>${doneN}</b><small>已上</small></div><div><b>${leftN}</b><small>还有</small></div><div><b>${un.length}</b><small>作业没交</small></div></div><div class="v2-plan"><b class="xs muted">${+ym.slice(5)} 月学习计划</b>${mpView(s.id, ym)}</div>`)}</div></details>`;
   const soon = v2Box('接下来', up.length ? `<div class="v2-dots">${up.slice(0, 4).map(l => { const c = course(l.course_id); return `<div style="--hc:${hue(c.subject)}"><i></i><b>${v2Day(l.date)} ${l.start}</b><span>${esc(c.subject)} · ${esc(tName(c.teacher_id))}${v2Flag(l) ? ` · <em>${v2Flag(l)}</em>` : ''}</span></div>`; }).join('')}</div>` : '<div class="v2-empty">还没有排课</div>');
   return v2Head(`${esc(v2Given(s.name))}，${greet}`, `${fmtMD(TODAY)} · 北京时间`) + self
-    + `<div class="v2-home"><div class="v2-hmain v2-sh">${v2EndedRow(s)}<div class="v2-lab">下一节课</div>${v2SNext(up[0])}${hwBox}${cfBox}${clear}${more}</div>
+    + `<div class="v2-home"><div class="v2-hmain v2-sh">${v2EndedRow(s)}<div class="v2-lab">下一节课</div>${v2SNext(upN[0])}${hwBox}${cfBox}${clear}${more}</div>
       <div class="v2-hside">${soon}${sCountdown(s)}${sCkCard(s)}${typeof sWordCard === 'function' ? sWordCard(s) : ''}${typeof sMsgEntry === 'function' ? sMsgEntry() : ''}</div></div>`;
 }
 const v2HwGroups = s => hwGroups(s.id);   // 2026-11-28：搬到 app.js，首页的数字也用它（以前首页只数「这次的」，和作业页对不上）
@@ -707,8 +710,8 @@ function v2SHw(s){
   const item = f => { const l = L(f.lesson_id), c = course(l.course_id);
     return `<div class="v2-hw" style="--hc:${hue(c.subject)}"><div class="v2-hwm">${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))} · ${md(l.date)} 布置</span></div>
       <div class="v2-hwt">${esc(f.hw)}</div>${fileList(f.id, 'hwref', '老师给的作业图片')}
-      ${!ro && !f.hw_sub ? `<div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
-      ${!ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
+      ${!ro && !f.hw_sub ? `<input type="text" id="hw-${f.id}" class="hw-note" value="${esc((S.hwNote && S.hwNote[f.id]) ?? f.hw_note ?? '')}" placeholder="给老师带句话（选填）" maxlength="200"><div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
+      ${!ro && f.hw_sub && !f.hw_fb ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
       ${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}
       ${f.hw_note ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}</div>`; };
   // 2026-11-28：「要交」的数字把以前没交的也算上；有以前没交的时候，不再写「这次的都交了」
@@ -740,8 +743,8 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a || V2.ver !== 'new' || !document.body.classList.contains('v2')) return;
   const k = a.dataset.act, v = a.dataset.v || '';
-  if (a.closest('#modal-root')) return;
-  const LEAVE = ['page', 'tab', 'v2-sel', 'v2-chip', 'v2-back', 'v2-subj', 'v2-go-write', 'v2-go-wl', 'v2-go-grade', 'student', 'v2-cal', 'v2-tcal', 'v2-wk', 'v2-twk', 'book', 'stu-tab', 'student-tab', 'v2-ssub', 'v2-ov', 'v2-go-todo', 'v2-ap', 'v2-apym', 'v2-ap-open', 'v2-go-ts'];
+  if (a.closest('#modal-root') && !['student', 'student-tab', 'go'].includes(k)) return;   // 2026-11-29：弹窗里也有会跳页的按钮（去学生档案、去添加），这几个照样先问
+  const LEAVE = ['go', 'page', 'tab', 'v2-sel', 'v2-chip', 'v2-back', 'v2-subj', 'v2-go-write', 'v2-go-wl', 'v2-go-grade', 'student', 'v2-cal', 'v2-tcal', 'v2-wk', 'v2-twk', 'book', 'stu-tab', 'student-tab', 'v2-ssub', 'v2-ov', 'v2-go-todo', 'v2-ap', 'v2-apym', 'v2-ap-open', 'v2-go-ts'];
   // 2026-11-28：「待处理」摊开以后，卡片里写了一半的（不同意原因、改期时间、改措辞）也算——以前只在换分类时问，点左边菜单、切账本直接就丢了
   const td = typeof v2TdDraft === 'function' && S.page === 'todo' && !(k === 'v2-chip' && v.startsWith('todo|')) && v2TdDraft().length > 0;   // 换分类那里自己会问
   if (LEAVE.includes(k) && (td || (v2Dirty() && !(k === 'v2-sel' && a.classList.contains('on') && !v2Phone())))
@@ -865,3 +868,7 @@ async function v2Stats(){
   ${why.length ? `<div class="list">${why.slice(0, 50).map(x => `<div class="li small"><span class="muted num">${esc(bjAt(x.at).slice(5, 16))}</span><span class="grow"><b>${esc(x.name)}</b>（${RN[x.role] || ''}）：${esc(x.why)}</span></div>`).join('')}</div>` : '<div class="muted small">还没有人写</div>'}
   <div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="close">知道了</button></div>`, true);
 }
+
+// 2026-11-29：学生首页——刚在这里传过照片的作业记下来（留在首页接着传别的页）；点了「交好了 / 我完成了」或撤回，就不用再留
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.change === 'file-up' && t.dataset.purpose === 'hw' && t.closest && t.closest('.v2-sh')) (S.hwKeep ??= new Set()).add(t.dataset.ref); }, true);
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="hw-done"], [data-act="hw-undo"]'); if (a && S.hwKeep) S.hwKeep.delete(a.dataset.v); }, true);

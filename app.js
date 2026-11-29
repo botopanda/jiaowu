@@ -249,7 +249,7 @@ function monthStats(sid, ym, okOnly){
 const latestHw = sid => DB.courses.filter(c => c.student_id===sid && c.active!==false).map(c => DB.feedbacks.filter(f => L(f.lesson_id).course_id===c.id && hasHw(f)).slice(-1)[0]).filter(Boolean);   // 2026-11-19：写「无」的不算
 // 作业分四组：这次要交的（每门课最新一份）、以前没交的（最近 12 份里的，停了的课不算）、等批改、批改好了。首页的数字和作业页都用这一个
 function hwGroups(sid){
-  const cur = latestHw(sid), older = fbOfS(sid).filter(f => !cur.includes(f) && hasHw(f)).slice(-12).reverse(), all = [...cur, ...older];
+  const cur = latestHw(sid), rest = fbOfS(sid).filter(f => !cur.includes(f) && hasHw(f)), older = rest.filter((f, i) => i >= rest.length - 12 || !f.hw_sub || !f.hw_fb).reverse(), all = [...cur, ...older];   // 2026-11-29：最近 12 份＋更早但还没交、或者交了还没批改的（只有批改完的旧作业才只留最近的）
   return {now: cur.filter(f => !f.hw_sub), late: older.filter(f => !f.hw_sub && cOfF(f)?.active !== false), wait: all.filter(f => f.hw_sub && !f.hw_fb), done: all.filter(f => f.hw_fb).slice(0, 10)};
 }
 const hwUnsub = sid => { const G = hwGroups(sid); return [...G.now, ...G.late]; };   // 没交的作业（这次的＋以前的）
@@ -297,11 +297,24 @@ async function load(){
   LOAD_ERRS = errs; LOAD_STALE = 0; setTimeout(loadBar);
   DB_ALL = D; DB = bookView(DB_ALL);   // 总管理：按「全部 / Project K / Panda」筛选；其他人原样
 }
+// 链接已经停用：清掉这一页上所有内容（弹窗、速览、提示条一起），只留一句话。之后不再重画
+let KEY_DEAD = false;
+function keyDead(){
+  if (KEY_DEAD) return; KEY_DEAD = true;
+  try { closeModal(); } catch(e) {}
+  ['v2-peek', 'load-bar'].forEach(id => { const x = document.getElementById(id); if (x) x.remove(); });
+  document.body.classList.remove('v2', 'busy');
+  render = function(){};
+  DB = null; DB_ALL = null;
+  app.innerHTML = '<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p></div>';
+}
 // 点菜单、切回这个网页时：先马上显示，再在后台取最新数据（别人刚写的反馈、刚排的课）再画一遍
 // 正在打字或开着弹窗时不重画，免得把填了一半的内容冲掉
 async function refresh(minGap = 3000){
-  if (Date.now() - lastLoad < minGap) return;
-  try { await load(); } catch(e) { if (!LOAD_STALE) LOAD_STALE = lastLoad; loadBar(); return; }
+  if (KEY_DEAD || Date.now() - lastLoad < minGap) return;
+  try { await load(); } catch(e) {
+    if (/链接无效或已停用|这条链接已经停用或换过了|只能在你自己的教务·管理链接打开过的浏览器里用/.test(String((e && e.message) || ''))) { keyDead(); return; }   // 2026-11-29：链接被停用 / 换掉了——把页面清掉（以前内容还留着，只说「网络不太稳定」）
+    if (!LOAD_STALE) LOAD_STALE = lastLoad; loadBar(); return; }
   const busy = document.querySelector('.modal') || S.dirtyMain || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   // 2026-11-25：院校库页不跟着后台刷新重画（它的内容不在这次读的数据里；重画会把点开的学校、专业卡片全收起来）
   if (!busy && !(S.page === 'schools' && document.querySelector('.pg-card[open], .v2-scblk[open]'))) render();
@@ -440,7 +453,7 @@ function chCard(x, forAdmin){
 // 待确认：按老师数一下「X 老师 3 节」
 const pendByT = ls => { const n = {}; ls.forEach(l => { const t = tea(course(l.course_id).teacher_id).name; n[t] = (n[t]||0) + 1; });
   return Object.entries(n).map(([t,k]) => `<b>${esc(t)}</b> ${k} 节`).join('、'); };
-const pendRow = l => { const c=course(l.course_id); return `<div class="li li-pend"><span class="tag warn">待确认</span><div class="grow">${esc(tea(c.teacher_id).name)} · ${stuN(c.student_id)} ${subjTag(c.subject)}<br><span class="muted xs">${fmtMD(l.date)} ${l.start}–${l.end} · ${dBetween(l.date,TODAY)} 天没写反馈</span></div>
+const pendRow = l => { const c=course(l.course_id); return `<div class="li li-pend"><span class="tag warn">待确认</span><div class="grow">${esc(tea(c.teacher_id).name)} · ${stuN(c.student_id)} ${subjTag(c.subject)}<br><span class="muted xs">${fmtMD(l.date)} ${l.start}–${l.end} · ${dBetween(l.date,TODAY) ? dBetween(l.date,TODAY) + ' 天没写反馈' : '今天刚下课，还没写反馈'}</span></div>
   <span class="row li-acts"><button class="btn sm" data-act="copy-remind" data-v="${l.id}">复制提醒</button><button class="btn sm" data-act="lesson" data-v="${l.id}">改时长 / 取消</button><button class="btn pri sm" data-act="lstate" data-v="${l.id}|done|q">已上课</button></span></div>`; };
 function pgOverview(){
   const today = DB.lessons.filter(l => l.date===TODAY);
@@ -1392,7 +1405,7 @@ document.addEventListener('click', async e => {
     case 'grade-seen': await act('teacher_grade', {fid:v, fb:'老师已看过'}, '已标记：看过了'); break;
     case 'grade': { const t=val('gr-'+v).trim(); if(!t){toast('先写批改意见',true);break;} await act('teacher_grade', {fid:v, fb:t}, '批改完成，学生能看到了'); break; }
     case 'confirm': { const [id,r]=v.split('|'); await act('student_confirm', {fid:id, rating:r}, r==='满意'?'已确认，谢谢':'已确认，教务老师会看到你的评价'); break; }
-    case 'hw-done': await act('student_hw_done', {fid:v, note:val('hw-'+v)}, '已提交，老师会批改（点错了，批改前可以在「作业」页撤回）'); break;
+    case 'hw-done': await act('student_hw_done', {fid:v, note:val('hw-'+v)}, '已提交，老师会批改（点错了，批改前可以在「作业」页撤回）'); if (S.hwNote) delete S.hwNote[v]; break;
     case 'req-open': reqModal(v); break;
     case 'req-submit': { const t=val('rq-type'), why=val('rq-reason').trim(), wish=val('rq-wish').trim(); if(!why){toast('请写原因',true);break;} if(t==='改期'&&!wish){toast('请写希望的时间',true);break;}
       await act('student_request', {lid:v, typ:t, reason:why, wish}, '已提交，教务老师处理后你会在这里看到结果'); closeModal(); break; }
@@ -1470,3 +1483,8 @@ document.addEventListener('app-ready', async function start(){
     app.innerHTML = `<div class="center"><h2>${bad?'这个链接已失效':'暂时打不开'}</h2><p class="muted">${bad?'链接可能已经停用或更换。请联系教务老师重新发一条链接。':'网络好像不太稳定，请稍后刷新再试。'}</p>${bad?'':'<p><button class="btn" onclick="location.reload()">刷新</button></p>'}</div>`;
   }
 });
+
+// 2026-11-29：交作业时写给老师的那句话——边打字边记下来（传照片、页面重画以后还在）；点「交好了」存上以后清掉
+document.addEventListener('input', e => { const t = e.target; if (t && t.classList && t.classList.contains('hw-note') && /^hw-/.test(t.id || '')) (S.hwNote ??= {})[t.id.slice(3)] = t.value; });
+// 已经算交了、但那句话还没存上的作业：在卡片上留着输入框和一个「交给老师」的按钮
+const hwNoteLeft = f => S.hwNote && S.hwNote[f.id] != null && S.hwNote[f.id] !== (f.hw_note || '') ? `<div class="row"><input type="text" id="hw-${f.id}" class="hw-note" style="flex:1;margin:0" value="${esc(S.hwNote[f.id])}" maxlength="200"><button class="btn pri sm" data-act="hw-done" data-v="${f.id}">把这句话交给老师</button></div>` : '';

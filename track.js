@@ -145,7 +145,7 @@ function studentTrackTab(id, tab){
       ${canEdit?`<div class="row"><select id="rv-ym">${[0,-1,-2,-3,1].map(n=>ymShift(ym,n)).map(m=>`<option value="${m}">${ymLabel(m)}</option>`).join('')}</select><button class="btn sm" data-act="rv-pick" data-v="${id}">填写 / 修改这个月</button></div>`:''}
       ${past.map(r=>reviewCard(r,{edit:canEdit})).join('')}`;
   }
-  if (tab==='fu') return `<div class="hint" style="margin:0">课以外的跟进：听写、测试、模考、面谈、家长沟通、计划调整。只有教务和任课老师能看到。</div>
+  if (tab==='fu') return `<div class="hint" style="margin:0">课以外的跟进：听写、测试、模考、面谈、家长沟通、计划调整。只有教务能看到。</div>
     ${canEdit?`<div class="row"><button class="btn pri sm" data-act="fu-new" data-v="${id}">＋ 记一条跟进</button></div>`:''}
     ${fusOf(id).length ? `<div class="card list">${fusOf(id).slice().reverse().map(f=>fuCard(f,canEdit)).join('')}</div>` : '<div class="muted small">还没有跟进记录</div>'}`;
   return '';
@@ -180,7 +180,7 @@ function pgFollowups(){
   const due = all.filter(f => f.next_date && f.confirm!=='已确认').sort((a,b)=>a.next_date.localeCompare(b.next_date));
   const recent = all.slice().sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||''))).slice(0,30);
   return `<div class="ph"><h2>跟进记录</h2><select id="fu-stu"><option value="">选择学生…</option>${DB.students.map(s=>`<option value="${s.id}">${esc(s.code||'')} ${esc(s.name)}</option>`).join('')}</select><button class="btn pri" data-act="fu-new-pick">＋ 记一条跟进</button></div>${scopeNote()}
-  <div class="hint">听写、阶段测试、模考、作业检查、面谈、家长沟通、学习计划调整。只有教务和任课老师能看到。</div>
+  <div class="hint">听写、阶段测试、模考、作业检查、面谈、家长沟通、学习计划调整。只有教务能看到。</div>
   <section class="card"><h3>待跟进（按下次日期）</h3>${due.length ? `<div class="list">${due.map(f=>`<div class="li small"><span class="tag ${f.next_date<TODAY?'seal':dBetween(TODAY,f.next_date)<=7?'warn':'mute'}">${f.next_date<TODAY?'已过 '+dBetween(f.next_date,TODAY)+' 天':dBetween(TODAY,f.next_date)+' 天后'}</span><div class="grow"><b>${esc(stu(f.student_id).name)}</b> · ${esc(f.next_action||f.task||'')}</div><button class="btn sm" data-act="fu-edit" data-v="${f.id}">更新</button></div>`).join('')}</div>` : '<div class="empty">没有待跟进的事</div>'}</section>
   <section class="card"><h3>最近的记录</h3>${recent.length ? `<div class="list">${recent.map(f=>`<div class="li small"><b style="min-width:52px">${esc(stu(f.student_id).name)}</b><div class="grow">${fuCard(f,true).replace(/^<div class="li small">/,'<div>').replace(/<\/div>$/,'')}</div></div>`).join('')}</div>` : '<div class="empty">还没有跟进记录</div>'}</section>`;
 }

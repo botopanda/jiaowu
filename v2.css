@@ -713,3 +713,6 @@ body.v2[data-theme="night"] .tag.vz-late{background:#4a1f1f!important;color:#ffb
 @media (max-width:760px){
   .v2-shm .v2-shb{grid-template-columns:1fr}
 }
+
+/* 交作业时给老师带的一句话（2026-11-29） */
+.hw-note{display:block;width:100%;box-sizing:border-box;margin:8px 0 6px;font-size:13.5px}

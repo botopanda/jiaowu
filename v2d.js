@@ -322,6 +322,7 @@ function v2PeekHtml(sid){
 // 画出来 / 收起来。页面重画（刚处理完一条、后台刷新）以后也会被叫一次，数字跟着更新；学生不在了（比如切了账本）就收起
 function v2PeekDraw(){
   let root = document.getElementById('v2-peek');
+  if (S.v2peek && S.v2peekAt != null && S.v2peekAt !== (S.page || '')) S.v2peek = null;   // 2026-11-29：换了页（不管是从哪个按钮跳过去的）速览就收起，不盖在新的一页上
   const html = S.v2peek && v2PeekOn() ? v2PeekHtml(S.v2peek) : '';
   if (!html){ S.v2peek = null; if (root) root.remove(); return; }
   if (!root){ root = document.createElement('div'); root.id = 'v2-peek'; document.body.appendChild(root); }
@@ -330,7 +331,7 @@ function v2PeekDraw(){
   const sc2 = root.querySelector('.v2-pkb'); if (sc2) sc2.scrollTop = top;
   if (had) root.querySelector('.x')?.focus({preventScroll: true});
 }
-function v2PeekOpen(sid, from){ S.v2peek = sid; v2PeekFrom = from || null; v2PeekDraw(); document.querySelector('#v2-peek .x')?.focus({preventScroll: true}); }
+function v2PeekOpen(sid, from){ S.v2peek = sid; S.v2peekAt = S.page || ''; v2PeekFrom = from || null; v2PeekDraw(); document.querySelector('#v2-peek .x')?.focus({preventScroll: true}); }
 function v2PeekClose(back){ if (!S.v2peek) return; S.v2peek = null; v2PeekDraw(); if (back && v2PeekFrom && document.contains(v2PeekFrom)) v2PeekFrom.focus({preventScroll: true}); v2PeekFrom = null; }
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
