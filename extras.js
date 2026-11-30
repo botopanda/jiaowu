@@ -243,7 +243,7 @@ document.addEventListener('click', async e => {
   try {
     // 2026-11-19：每一类都读到了才导出；有一类没读出来就不导出、不记「上次导出」
     let schools, checks;
-    try { schools = await rpc('programs_load') || []; } catch(err) { throw new Error('院校库没读出来（' + err.message + '），请稍后再试'); }
+    try { try { schools = await rpc('programs_load') || []; } catch(e1) { if (!/statement timeout/i.test(String((e1 && e1.message) || ''))) throw e1; schools = await rpc('programs_load') || []; } } catch(err) { throw new Error('院校库没读出来（' + err.message + '），请稍后再试'); }
     try { checks = await rpc('checks_load'); } catch(err) { throw new Error('通关点检表没读出来（' + err.message + '），请稍后再试'); }
     if (isAdmin()) { await rvxLoad(); if (!RVX.ok) throw new Error('面谈原始纪要没读出来，请稍后再试'); }
     const need = async (fn, label) => { try { return await rpc(fn); } catch(err) { throw new Error(label + '没读出来（' + err.message + '），请稍后再试'); } };

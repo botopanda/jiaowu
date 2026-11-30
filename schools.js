@@ -52,7 +52,9 @@ const visaSel = () => `<select id="pf-visa" aria-label="学生情况">${VISA_SIT
 
 async function progLoad(force){
   if (PROG && !force) return PROG;
-  PROG = await rpc('programs_load') || [];
+  // 2026-11-30：院校库大了（近四千个专业、6MB 多），数据库刚闲置过第一次读可能超时——自动再读一次，第二次一般就快了
+  try { PROG = await rpc('programs_load') || []; }
+  catch (e) { if (!/statement timeout/i.test(String((e && e.message) || ''))) throw e; PROG = await rpc('programs_load') || []; }
   return PROG;
 }
 const dS = d => !d ? '' : d.slice(0,4)===TODAY.slice(0,4) ? `${+d.slice(5,7)}/${+d.slice(8,10)}` : `${d.slice(2,4)}/${+d.slice(5,7)}/${+d.slice(8,10)}`;
