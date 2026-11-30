@@ -23,6 +23,8 @@
   var files = ['app.js','owner.js','track.js','profile.js','extras.js','student.js','word.js','msgs.js','week.js','timeline.js','stupage.js','export.js','plan.js','teacher_cv.js','checklist.js','school_fields.js','search.js','schools.js','exams.js','meet.js','log.js'];
   function boot(v){
     var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'style.css?v=' + v; document.head.appendChild(css);
+    // 2026-11-30：脚本以前是一个下载完才开始下载下一个（二十几个文件排队）；现在先让浏览器一起开始下载，下面照旧按顺序一个个执行（顺序不变）
+    try { files.concat(['v2.css']).forEach(function(f){ var l = document.createElement('link'); l.rel = 'preload'; l.as = /\.css$/.test(f) ? 'style' : 'script'; l.href = f + '?v=' + v; document.head.appendChild(l); }); } catch(e) {}
     (function next(i){ if (i >= files.length) { document.dispatchEvent(new Event('app-ready')); return; }
       var sc = document.createElement('script'); sc.src = files[i] + '?v=' + v; sc.onload = function(){ next(i + 1); };
       sc.onerror = function(){ document.getElementById('app').innerHTML = '<div class="center"><h2>暂时打不开</h2><p>网络不太稳定，请稍后刷新再试。</p></div>'; };

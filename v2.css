@@ -772,4 +772,5 @@ body.v2:not([data-theme="night"]) .v2-td .li .btn.pri,body.v2:not([data-theme="n
   body.v2 .v2-hwcols > :nth-child(2){order:3}
   body.v2 .v2-hwcols > :nth-child(3){order:2}
 }
-
+/* 夜间模式：周课表表头「今天」的日期，亮蓝底上用深色字（以前是白字，看不清） */
+body.v2[data-theme="night"] .v2-wk-h.today b{color:#0d1b29}
