@@ -201,9 +201,9 @@ const realH = l => l.actual_hours!=null ? Number(l.actual_hours) : dur(l);   // 
 const paidH = l => isDone(l) ? realH(l) : l.status==='leave' ? Number(l.deduct) : 0;
 const hrsTag = l => l.actual_hours!=null && isDone(l) ? ` <span class="tag warn">实际 ${hTxt(realH(l))}h（排 ${hTxt(dur(l))}h）</span>` : '';
 // 老师写反馈的「实际上课时长」选项：教务已经改过时长的，默认「保持」，老师不动就不会冲掉（数据库第 49 步）
-const wHrsOpts = l => { if (!l) return ''; const pl = dur(l), hs = [...new Set([0.5,1,1.5,2,2.5,3,3.5,4].concat(Number.isInteger(pl*2) ? [pl] : []))].sort((a,b)=>a-b);
+const wHrsOpts = l => { if (!l) return ''; const pl = dur(l), hs = [...new Set([0.5,1,1.5,2,2.5,3,3.5,4].concat([h4(pl)]))].sort((a,b)=>a-b);
   return (l.actual_hours!=null ? `<option value="">保持 ${hTxt(realH(l))} 小时（已经记的${l.actual_note?'：'+esc(l.actual_note):''}）</option>` : `<option value="">和排课一样（${+pl.toFixed(2)} 小时）</option>`)
-    + hs.map(h=>`<option value="${h}">${h} 小时${h===pl?'（和排课一样）':''}</option>`).join(''); };
+    + hs.map(h=>`<option value="${h}">${hTxt(h)} 小时${Math.abs(h - pl) < 1e-3 ?'（和排课一样）':''}</option>`).join(''); };
 const timeFor = (l, tz) => `${l.start}–${l.end}`;   // 2026-10-13 起所有时间都是北京时间，不再换算
 const lsOfS = sid => DB.lessons.filter(l => course(l.course_id)?.student_id===sid);
 const lsOfT = tid => DB.lessons.filter(l => course(l.course_id)?.teacher_id===tid);
@@ -907,7 +907,7 @@ function tFbRest(f){
   const st = (v, ok, bad) => `<span class="tag ${v===ok?'ok':v===bad?'seal':'warn'}">${esc(v||'—')}</span>`;
   return `${tagRow(f)}<div class="sec"><b>二、学生课堂表现</b><p>${esc(f.perf||'—')}</p></div><div class="sec"><b>三、课后作业</b><p>${esc(f.hw||'—')}</p></div>
     ${fileList(f.id,'hw','学生交的作业')}${fileList(f.id,'grade','我的批改文件')}
-    ${f.hw_note?`<div class="small t-fb-txt"><span class="muted">学生说：</span>${esc(f.hw_note)}</div>`:''}${f.hw_fb?`<div class="small t-fb-txt"><span class="muted">我的批改：</span>${esc(f.hw_fb)}</div>`:''}
+    ${f.hw_note?`<div class="small t-fb-txt"><span class="muted">学生说：</span>${esc(f.hw_note)}</div>`:''}${f.hw_fb?`<div class="small t-fb-txt"><span class="muted">我的批改：</span>${esc(f.hw_fb)}${typeof ME === 'function' && ME().role === 'teacher' && document.body.classList.contains('v2') ? ` <button type="button" class="v2-link" data-act="v2-regrade" data-v="${f.id}">改批语</button>` : ''}</div>`:''}
     <div class="row xs"><span class="muted">上次作业</span>${st(f.last_hw,'已完成','未完成')}<span class="muted">本次作业</span><span class="tag ${f.hw_fb?'ok':f.hw_sub?'blue':'mute'}">${f.hw_fb?'已批改':f.hw_sub?'已交·待批改':'未交'}</span><span class="muted">学生确认</span>${confirmTag(f)}</div>`;
 }
 function tFbModal(fid){
@@ -1382,7 +1382,7 @@ document.addEventListener('click', async e => {
     case 'w-nohw': { const el = document.getElementById('w-hw'); if (el) { el.value = '无'; el.dispatchEvent(new Event('input', {bubbles: true})); const fi = document.getElementById('w-hwfiles'); if (fi) fi.value = ''; } break; }
     case 'submit-fb': { const c=val('w-content').trim(), p=val('w-perf').trim(), h=val('w-hw').trim(); if(!c||!p||!h){toast('三项内容都要填',true);break;}
       const hrs = val('w-hrs') ? Number(val('w-hrs')) : null, why = val('w-why').trim(), lid = val('w-lesson');
-      if (hrs!=null && hrs!==dur(L(lid)) && !why){ toast('实际时长和排课不一样，请写一句原因',true); break; }
+      if (hrs!=null && Math.abs(hrs - dur(L(lid))) >= 0.005 && !why){ toast('实际时长和排课不一样，请写一句原因',true); break; }
       { const pc = chPendOf(lid); if (pc && !confirm(`这节课还有一条「${chLabel(pc)}」申请在等教务批准。写了反馈以后这节课就不能再改了，这条申请会自动关掉。\n\n继续提交反馈吗？`)) break; }
       const hwFiles = [...(document.getElementById('w-hwfiles')?.files || [])].slice(0, 9);   // 先记下选的作业图片（提交后页面会重画）
       await act('feedback_submit', {lid, content:c, perf:p, hw:h, tags:[...wTags], last_hw:val('w-last'), actual:hrs, why}, '已提交，学生已经能看到了'); wTags.clear(); render();

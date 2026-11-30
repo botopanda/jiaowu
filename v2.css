@@ -761,4 +761,15 @@ body.v2 .v2-td .li .btn.pri,body.v2 .v2-td .v2-bulk{background:var(--gold-soft,#
 body.v2[data-theme="night"] .v2-nav.on .cnt{color:#fff}
 body.v2 .v2-td .li .btn.pri,body.v2 .v2-td .v2-bulk{color:var(--gold-text,var(--gold))}
 body.v2:not([data-theme="night"]) .v2-td .li .btn.pri,body.v2:not([data-theme="night"]) .v2-td .v2-bulk{color:color-mix(in srgb,var(--gold) 82%,#000)}
+/* ═══ 2026-11-30 手机上的两处 ═══ */
+@media (max-width:760px){
+  /* 页签太多时横着滑，不再把最后一个挤出屏幕切掉 */
+  body.v2 .v2-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  body.v2 .v2-tabs::-webkit-scrollbar{display:none}
+  body.v2 .v2-tabs > button{flex:none;white-space:nowrap}
+  /* 作业页：三栏叠成一列时，「批改好了」排在「等批改」前面（老师刚批完的最想先看到） */
+  body.v2 .v2-hwcols{display:flex;flex-direction:column}
+  body.v2 .v2-hwcols > :nth-child(2){order:3}
+  body.v2 .v2-hwcols > :nth-child(3){order:2}
+}
 

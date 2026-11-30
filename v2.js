@@ -544,7 +544,7 @@ function v2TStudents(t){
         ${my.map(c => { const fsC = DB.feedbacks.filter(f => L(f.lesson_id)?.course_id === c.id), lastF = fsC[fsC.length - 1], nx = v2Next(mine.filter(l => l.course_id === c.id))[0];
           return v2Box(`${subjTag(c.subject)}`, `<dl class="kv small"><dt>下节课</dt><dd>${nx ? `${v2Day(nx.date)} ${nx.start}–${nx.end}${v2FlagTag(nx)}` : '—'}</dd>
             <dt>${+TODAY.slice(5, 7)} 月计划</dt><dd>${esc(planText(c.id, TODAY.slice(0, 7)) || '还没写')}</dd>
-            <dt>上次作业</dt><dd>${lastF && hasHw(lastF) ? `${esc(lastF.hw)} ${lastF.hw_fb ? '<span class="tag ok">已批改</span>' : lastF.hw_sub ? '<span class="tag blue">已交 · 待批改</span>' : '<span class="tag warn">未交</span>'}` : '—'}</dd></dl>`,
+            <dt>上次作业</dt><dd>${lastF && hasHw(lastF) ? `${esc(lastF.hw)} ${lastF.hw_fb ? `<span class="tag ok">已批改</span> <button type="button" class="v2-link" data-act="v2-regrade" data-v="${lastF.id}">改批语</button>` : lastF.hw_sub ? '<span class="tag blue">已交 · 待批改</span>' : '<span class="tag warn">未交</span>'}` : '—'}</dd></dl>`,
             `<button class="btn sm" data-act="t-stu" data-v="${c.id}">档案 · 月计划 · 私下备注</button>`); }).join('')}
         ${v2Box('接下来的课', up.length ? `<div class="v2-lines">${up.map(l => `<button type="button" class="v2-line" data-act="lesson" data-v="${l.id}"><b>${v2Day(l.date)} ${l.start}</b><span>${subjTag(course(l.course_id).subject)}${v2FlagTag(l)}</span></button>`).join('')}</div>` : '<div class="v2-empty">还没有排课</div>')}
         ${v2Box('最近的反馈', fs.length ? `<div class="v2-lines">${fs.map(f => { const l = L(f.lesson_id); return `<button type="button" class="v2-line" data-act="t-fb" data-v="${f.id}"><b>${md(l.date)}</b><span>${esc(String(f.content || '').slice(0, 30))}${String(f.content || '').length > 30 ? '…' : ''}</span></button>`; }).join('')}</div>` : '<div class="v2-empty">还没有写过</div>')}
@@ -711,14 +711,14 @@ function v2SHw(s){
     return `<div class="v2-hw" style="--hc:${hue(c.subject)}"><div class="v2-hwm">${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))} · ${md(l.date)} 布置</span></div>
       <div class="v2-hwt">${esc(f.hw)}</div>${fileList(f.id, 'hwref', '老师给的作业图片')}
       ${!ro && !f.hw_sub ? `<input type="text" id="hw-${f.id}" class="hw-note" value="${esc((S.hwNote && S.hwNote[f.id]) ?? f.hw_note ?? '')}" placeholder="给老师带句话（选填）" maxlength="200"><div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
-      ${!ro && f.hw_sub && !f.hw_fb ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
+      ${!ro && f.hw_sub && !f.hw_fb && cOfF(f)?.active !== false ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
       ${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}
       ${f.hw_note ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}</div>`; };
   // 2026-11-28：「要交」的数字把以前没交的也算上；有以前没交的时候，不再写「这次的都交了」
   const col = (t, cls, xs, empty, extra = '', n = xs.length) => `<section class="v2-col"><div class="v2-colh ${cls}"><b>${t}</b><span>${n}</span></div>${xs.length ? xs.map(item).join('') : extra ? '' : `<div class="v2-empty">${empty}</div>`}${extra}</section>`;
   const late = G.late.length ? `<div class="v2-sep">以前没交的 · ${G.late.length} 份${ro ? '' : '，可以补交'}</div>${G.late.map(item).join('')}` : '';
   return v2Head('作业', ro ? '只能看' : `交了作业点「我完成了」，老师批改后会出现在「批改好了」`)
-    + `<div class="v2-cols">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${col('等批改', 'blue', wait, '没有等批改的')}${col('批改好了', 'ok', done, '还没有批改好的')}</div>`;
+    + `<div class="v2-cols v2-hwcols">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${col('等批改', 'blue', wait, '没有等批改的')}${col('批改好了', 'ok', done, '还没有批改好的')}</div>`;
 }
 
 /* ───────── 画完以后：搜索框按原来的字筛一遍 ───────── */
@@ -892,3 +892,11 @@ document.addEventListener('click', e => { const a = e.target.closest && e.target
   const open = S.v2tdOpen || (S.v2tdOpen = new Set()), id = a.dataset.v, c = a.closest('[data-fold]'); open.has(id) ? open.delete(id) : open.add(id); if (!c) return;
   if (id[0] === 'f') { c.classList.toggle('fold', !open.has(id)); a.textContent = open.has(id) ? '收起 ‹' : '展开全文 ›'; a.setAttribute('aria-expanded', open.has(id)); }
   else { c.classList.remove('rq-fold'); const x = a.closest('.v2-rqx'); if (x) x.remove(); const f = c.querySelector('input[type="date"]'); if (f) f.focus({ preventScroll: true }); } });
+
+// 2026-11-30：老师改批语——批改完（或者点错了「看过了，不用批改」）以后，在学生页「上次作业」旁边点「改批语」
+document.addEventListener('click', async e => { const a = e.target.closest && e.target.closest('[data-act="v2-regrade"]'); if (!a) return;
+  const f = DB.feedbacks.find(x => x.id === a.dataset.v); if (!f) return;
+  const t = prompt('改一下批改意见（学生能看到）。\n点错了「看过了，不用批改」的，也在这里补写：', f.hw_fb === '已阅' ? '' : (f.hw_fb || '')); if (t == null) return;
+  if (!t.trim()) { toast('批改意见不能是空的', true); return; }
+  try { await act('teacher_grade', { fid: f.id, fb: t.trim() }, '批改意见已改，学生看到的是新的'); if (document.querySelector('.modal') && typeof reopenModal === 'function') reopenModal(); } catch (err) { /* act() 已经提示过 */ } });
+
