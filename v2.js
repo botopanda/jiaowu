@@ -172,7 +172,7 @@ function v2Nav(){
     return {act: 'page', cur: S.page === 'student' ? 'students' : S.page, groups, bar};
   }
   if (me.role === 'teacher'){
-    const n = v2TCand().length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;
+    const n = v2TCand().filter(lesEnded).length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;   // 2026-11-30：正在上的课不催，下了课才算进数字
     return {act: 'tab', cur: S.tab, groups: [['', [['b', '我的学生'], ['a', '课表'], ['c', '反馈批改', n, '反馈·批改'], ['f', '通关点检'], ['d', '我的']]]],
       bar: [['b', '学生', '我的学生'], ['a', '课表', '课表'], ['c', '批改', '反馈·批改', n], ['d', '我的', '我的']]};
   }
@@ -293,8 +293,8 @@ function v2Students(){
 // 老师档案
 function v2Teachers(){
   const ym = TODAY.slice(0, 7), mon = v2WkMon(TODAY), sun = addDay(mon, 6);
-  const info = t => { const ms = lsOfT(t.id).filter(l => l.date.startsWith(ym)), pn = ms.filter(isPend).length, names = [...new Set(DB.courses.filter(c => c.teacher_id === t.id && c.active !== false).map(c => stu(c.student_id).name))];
-    return {pn, names, hDone: +ms.filter(l => paidH(l) > 0).reduce((a, l) => a + paidH(l), 0).toFixed(2), nDone: ms.filter(l => paidH(l) > 0).length,
+  const info = t => { const ms = lsOfT(t.id).filter(l => l.date.startsWith(ym)), pm = typeof payLs === 'function' ? payLs(t.id, ym) : ms, pn = ms.filter(isPend).length, names = [...new Set(DB.courses.filter(c => c.teacher_id === t.id && c.active !== false).map(c => stu(c.student_id).name))];
+    return {pn, names, hDone: +pm.filter(l => paidH(l) > 0).reduce((a, l) => a + paidH(l), 0).toFixed(2), nDone: pm.filter(l => paidH(l) > 0).length,
       hPlan: +ms.filter(l => l.status === 'scheduled').reduce((a, l) => a + dur(l), 0).toFixed(2), nPlan: ms.filter(l => l.status === 'scheduled').length}; };
   const chip = S.v2chip.tea || 'all';
   const all = DB.teachers.filter(t => !t.staff).map(t => ({t, i: info(t)}));
@@ -843,7 +843,7 @@ document.addEventListener('click', async e => {
       const bs = [...document.querySelectorAll('.v2-td .v2-tdi:not([hidden]) [data-act="approve"][data-v]')].filter(b => b.dataset.ver);
       const ids = bs.map(b => b.dataset.v), vers = Object.fromEntries(bs.map(b => [b.dataset.v, b.dataset.ver])); if (!ids.length) break;
       const editing = document.querySelector('.v2-td [data-act="save-edit"]') ? '\n（正在「先修改措辞」的那一条不在里面，改完保存后再单独批）' : '';
-      if (!confirm(`把页面上这 ${ids.length} 条待审批的反馈全部审批通过？\n通过后家长就能看到。${editing}`)) break;
+      if (!confirm(`把页面上这 ${ids.length} 条待审批的反馈全部审批通过？\n通过后家长就能看到。${v2FoldNote()}${editing}`)) break;
       await act('admin_feedback_approve', {ids, vers}, r => r === ids.length ? `已审批 ${r} 条` : `已审批 ${r} 条；另外 ${ids.length - r} 条老师刚改过，请重新看一遍再批`); break; }
     case 'v2-stats': v2Stats(); break;
   }
@@ -900,3 +900,5 @@ document.addEventListener('click', async e => { const a = e.target.closest && e.
   if (!t.trim()) { toast('批改意见不能是空的', true); return; }
   try { await act('teacher_grade', { fid: f.id, fb: t.trim() }, '批改意见已改，学生看到的是新的'); if (document.querySelector('.modal') && typeof reopenModal === 'function') reopenModal(); } catch (err) { /* act() 已经提示过 */ } });
 
+// 2026-11-30：批量审批的确认框里说一声——有几条反馈现在只显示了摘要（「待处理 → 全部」默认收着），放给家长之前可以先展开看
+const v2FoldNote = () => { const n = document.querySelectorAll('.v2-td article.card.fb.fold').length; return n ? `\n其中 ${n} 条现在只显示了摘要，还没展开看全文。` : ''; };

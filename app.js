@@ -649,8 +649,10 @@ function rqFreeHtml(q, d, st, et, open){
     v = hs.length ? `<div class="rq-v bad">✕ ${mdN(d)} ${wdN(d)} ${st}–${et} 排不进去：和 ${hs.join('、')} 撞了</div>` : `<div class="rq-v ok">✓ ${mdN(d)} ${wdN(d)} ${st}–${et}：${esc(t.name)}老师和${esc(s.name)}都有空</div>`; }
   const day = (who, xs, f) => `<span><b>${who}</b> 这天：${xs.length ? xs.map(f).join('、') : '没有别的课'}</span>`;
   const mon = (() => { const x = pd(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ds(x); })();
-  const wk = Array.from({length: 7}, (_, i) => { const x = pd(mon); x.setDate(x.getDate() + i); return ds(x); }).map(x => { const xs = lsOfT(t.id).filter(y => y.status === 'scheduled' && y.date === x).sort(by);
-    return `<tr class="${x === d ? 'on' : ''}"><td>${mdN(x)} ${wdN(x)}</td><td>${xs.length ? xs.map(y => `<span class="${y.id === l.id ? 'me' : ''}">${y.start}–${y.end} ${sName(y)}${y.id === l.id ? '（要改的就是这节）' : ''}</span>`).join('、') : '<span class="muted">没有课</span>'}</td></tr>`; }).join('');
+  const kSide = isOwner() && S.book === 'mine' && typeof DB_ALL !== 'undefined' && DB_ALL ? (() => { const mine = new Set(DB.lessons.map(y => y.id)), cs = new Map(DB_ALL.courses.map(c => [c.id, c])); return DB_ALL.lessons.filter(y => y.status === 'scheduled' && !mine.has(y.id) && (cs.get(y.course_id) || {}).teacher_id === t.id); })() : [];
+  const wk = Array.from({length: 7}, (_, i) => { const x = pd(mon); x.setDate(x.getDate() + i); return ds(x); }).map(x => { const xs = lsOfT(t.id).filter(y => y.status === 'scheduled' && y.date === x).sort(by), ks = kSide.filter(y => y.date === x).sort(by);
+    const cells = xs.map(y => `<span class="${y.id === l.id ? 'me' : ''}">${y.start}–${y.end} ${sName(y)}${y.id === l.id ? '（要改的就是这节）' : ''}</span>`).concat(ks.map(y => `<span>${y.start}–${y.end}（Project K 那边的课）</span>`));
+    return `<tr class="${x === d ? 'on' : ''}"><td>${mdN(x)} ${wdN(x)}</td><td>${cells.length ? cells.join('、') : '<span class="muted">没有课</span>'}</td></tr>`; }).join('');
   return `<div class="muted xs">改「开始」时间，「结束」会自动跟着走（按原来的 ${hTxt(dur(l))} 小时）。</div>${v}
     <div class="rq-day">${day(esc(t.name) + '老师', tDay, x => `${x.start}–${x.end} ${sName(x)}`)}${day(esc(s.name), sDay, x => `${x.start}–${x.end} ${esc(course(x.course_id).subject)}`)}${xBook.length ? `<span><b>${esc(t.name)}老师</b> 这天在 Project K 那边还有：${xBook.map(x => `${x.start}–${x.end}`).join('、')}</span>` : ''}</div>
     <details class="rq-week" ${open ? 'open' : ''}><summary>${esc(t.name)}老师这一周已经排的课</summary><table>${wk}</table></details>`;
