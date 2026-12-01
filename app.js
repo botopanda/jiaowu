@@ -12,7 +12,7 @@ const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用�
 const PEEK_PID = new URLSearchParams(location.search).get('peek') || '';
 const PEEK = !!PEEK_PID;
 let PEEK_ADMIN = ''; if (PEEK) { try { PEEK_ADMIN = localStorage.getItem('jw_k') || ''; } catch(e) {} }
-const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'change_log_load', 'backup_status', 'ping']);
+const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'change_log_load', 'backup_status', 'ping']);
 // 2026-11-21：链接里带来的新钥匙先不记，打开成功了才记（打不开的不会把这台设备原来记住的身份冲掉）
 let KEY_NEW = '';
 function readKey(){

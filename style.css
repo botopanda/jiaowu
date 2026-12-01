@@ -1121,3 +1121,37 @@ a.btn.meet-go{gap:0}
 .sp-tl:first-child{margin-top:0}
 .sp-ti.calm::before{background:#9aa5b1!important}
 
+/* ═══ 院校库搜索首页（2026-12-01）：打开先搜、搜了再读 ═══ */
+.ps-wrap{width:100%;box-sizing:border-box;max-width:860px;margin:18px auto 0}
+.ps-big{display:flex;gap:10px;align-items:center;background:var(--surface,#fff);border:1.5px solid var(--line-3,#d8d8d8);border-radius:16px;padding:8px 10px 8px 16px}
+.ps-big:focus-within{border-color:var(--gold)}
+.ps-big input{flex:1;min-width:0;border:0!important;outline:0;background:transparent!important;font-size:16px;padding:8px 0;box-shadow:none!important}
+.ps-big .btn{flex:none;padding:9px 22px;font-size:15px}
+.ps-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:10px}
+.ps-f select{width:100%;min-width:0}
+.ps-n{margin:10px 2px 0;font-size:13px;color:var(--muted);min-height:20px}
+.ps-n b{color:var(--ink);font-size:15px}
+.ps-lab{font-size:12.5px;font-weight:700;color:var(--muted);margin:22px 2px 8px}
+.ps-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ps-quick button{all:unset;box-sizing:border-box;cursor:pointer;background:var(--sunk);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.ps-quick button:hover{background:var(--card2,var(--sunk));box-shadow:inset 0 0 0 1.5px var(--line-3,#d8d8d8)}
+.ps-quick button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ps-quick b{font-size:22px;font-weight:800}
+.ps-quick span{font-size:13px;color:var(--muted)}
+.ps-note{margin-top:18px;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.8}
+.ps-link{all:unset;cursor:pointer;color:var(--gold-text,var(--gold));font-weight:700;font-size:12.5px;white-space:nowrap}
+.ps-link:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
+.ps-res{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;font-size:13px;color:var(--muted)}
+.ps-chip{display:inline-flex;align-items:center;gap:6px;background:var(--sunk);border-radius:999px;padding:4px 6px 4px 12px}
+.ps-chip button{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;text-align:center;line-height:22px;font-size:15px;color:var(--muted)}
+.ps-chip button:hover{background:var(--line-3,#d8d8d8);color:var(--ink)}
+.ps-chip button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.pg-wait{padding:10px 2px 2px}
+.ps-res b{color:var(--ink)}
+@media (max-width:760px){
+  .ps-big{flex-wrap:wrap;padding:8px 10px}
+  .ps-big input{flex-basis:100%}
+  .ps-big .btn{width:100%;text-align:center;justify-content:center}
+  .ps-f{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ps-quick{grid-template-columns:1fr}
+}

@@ -86,7 +86,7 @@ async function exTgChanged(){
   exPrefill(); exWarn();
   if (!isNew) return;
   try {
-    const list = await progLoad(), dl = document.getElementById('dl-ex-prog');
+    const list = await progLoad(), dl = document.getElementById('dl-ex-prog');   // 2026-12-01：只读目录就够（学校＋专业名）
     if (dl) dl.innerHTML = list.map(p => `<option value="${esc(exProgText(p))}"></option>`).join('');
   } catch(e) { const tip = document.getElementById('ex-prog-tip'); if (tip) tip.textContent = '院校库暂时读不出来，直接写学校名就行。'; }
 }
