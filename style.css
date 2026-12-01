@@ -1125,9 +1125,9 @@ a.btn.meet-go{gap:0}
 .ps-wrap{width:100%;box-sizing:border-box;max-width:860px;margin:18px auto 0}
 .ps-big{display:flex;gap:10px;align-items:center;background:var(--surface,#fff);border:1.5px solid var(--line-3,#d8d8d8);border-radius:16px;padding:8px 10px 8px 16px}
 .ps-big:focus-within{border-color:var(--gold)}
-.ps-big input{flex:1;min-width:0;border:0!important;outline:0;background:transparent!important;font-size:16px;padding:8px 0;box-shadow:none!important}
+.ps-big input{flex:1;min-width:0;border:0!important;outline:0!important;background:transparent!important;font-size:16px;padding:8px 0;box-shadow:none!important}
 .ps-big .btn{flex:none;padding:9px 22px;font-size:15px}
-.ps-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:10px}
+.ps-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .ps-f select{width:100%;min-width:0}
 .ps-n{margin:10px 2px 0;font-size:13px;color:var(--muted);min-height:20px}
 .ps-n b{color:var(--ink);font-size:15px}
@@ -1147,6 +1147,7 @@ a.btn.meet-go{gap:0}
 .ps-chip button:hover{background:var(--line-3,#d8d8d8);color:var(--ink)}
 .ps-chip button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .pg-wait{padding:10px 2px 2px}
+.pg-more{text-align:center;margin:14px 0 6px}
 .ps-res b{color:var(--ink)}
 @media (max-width:760px){
   .ps-big{flex-wrap:wrap;padding:8px 10px}

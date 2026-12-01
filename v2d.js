@@ -180,6 +180,7 @@ function v2ScInfo(school){
 }
 const v2Uniq = ps => new Set(ps.map(p => [p.school, p.level, p.faculty, p.dept].join('|'))).size;   // 同一个专业的不同年度只算一个
 function v2ProgList(){
+  progCap(0);   // 先对一下条件、排序变没变（变了，平铺的列表就回到先画 400 张；progCap 在 schools.js）
   if (!PROG.length) return `<div class="v2-empty big">院校库还是空的。点右上角「下载 Excel 模板」，填好后「导入 Excel」；也可以「添加专业」一个个录。</div>`;
   const list = progFiltered();
   if (!list.length) return `<div class="v2-empty big">${progNone()}</div>`;
@@ -187,8 +188,9 @@ function v2ProgList(){
   if (mode === 'due'){   // 不分学校，按截止日平铺；按月份分小标题
     const xs = list.slice().sort((a, b) => v2ScDue(a).localeCompare(v2ScDue(b)) || progCmpAll(a, b));
     let last = null, out = `<div class="muted xs">${progCountTxt(list)} · 按下一次出愿截止日，从近到远${progDeepMore()}</div>`;
-    xs.forEach(p => { const l = v2ScDueLabel(v2ScDue(p)); if (l !== last){ out += `<div class="v2-scsec">${esc(l)}</div>`; last = l; } out += progCard(p); });
-    return out;
+    const cap = progCap(xs.length);   // 一次先画 400 张（progCap、progMore 在 schools.js）
+    xs.slice(0, cap).forEach(p => { const l = v2ScDueLabel(v2ScDue(p)); if (l !== last){ out += `<div class="v2-scsec">${esc(l)}</div>`; last = l; } out += progCard(p); });
+    return out + progMore(cap, xs.length);
   }
   // 一所学校一个块
   const by = new Map(); list.slice().sort(progCmpAll).forEach(p => { if (!by.has(p.school)) by.set(p.school, []); by.get(p.school).push(p); });

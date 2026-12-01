@@ -135,6 +135,7 @@ const FZ_TERMS = [
  '纺织|テキスタイル|textile', '产品|プロダクト|product', '空间|空間|space', '环境|環境|environment', '传播|コミュニケーション|communication',
  '经营|経営|商学|business|management', '经济|経済|economics', '文学|文学|literature', '社会|社会|sociology', '国际|国際|international',
  '研究生|研究生|research student', '大学院|研究科|graduate', '学部|undergraduate', '留学生|外国人|international student',
+ '托福|toefl', '雅思|ielts', '留考|日本留学試験|eju', '日语能力考试|日本語能力試験|jlpt',   // 2026-12-01：院校库里要求写的是英文缩写，按中文叫法也搜得到
 ].map(s => s.split('|').map(fz));
 function fzWord(w){ const g = FZ_TERMS.find(t => t.some(x => x && (x === w || (w.length >= 2 && x.startsWith(w))))); return g ? g.filter(Boolean) : [w]; }
 fzHit = function(query, hay){

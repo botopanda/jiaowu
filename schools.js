@@ -12,7 +12,7 @@ let PROG = null;                       // 院校库数据：整个院校库的�
 //   数据库第 75 步没运行（没有「目录」入口）时退回原来的全读：这时 PROG 里就是完整资料（PROG_DEEP）
 const PFULL = new Map();
 const PFULL_AT = new Map();
-let PROG_DEEP = false, PROG_NOIDX = false, PROG_WANT_DEEP = false, PROG_ERR = '', PROG_P = null, PS_ON = false, PROG_AT = 0, PROG_GEN = 0;
+let PROG_DEEP = false, PROG_NOIDX = false, PROG_ERR = '', PROG_P = null, PS_ON = false, PROG_AT = 0, PROG_GEN = 0;
 const PROG_TTL = 10 * 60e3;   // 手里的院校库超过 10 分钟：再用到的时候在后台重读一遍（别的教务可能刚改过日期）
 const PROG_START_MIN = 300;   // 专业多于 300 个才先给搜索页（少的时候直接列出来）
 const PF = {q:'', field:'', level:'', year:'', school_type:'', track:'', visa:'', quick:''};
@@ -76,12 +76,12 @@ async function progFetch(deep){   // 读一遍院校库，不动页面上现有�
   if (!deep && !PROG_NOIDX) { try { return {list: progUnpack(await progRpc('programs_index')), deep: false}; } catch (e) { if (!progNoFn(e)) throw e; PROG_NOIDX = true; } }
   return {list: await progRpc('programs_load') || [], deep: true};
 }
-function progLoad(force){   // 把院校库读进来（读过就不再读；force＝保存、删除、导入以后重读）。几处同时要，也只读一次
+function progLoad(force, deep){   // 把院校库读进来（读过就不再读；force＝保存、删除、导入以后重读；deep＝连完整资料一起读）。几处同时要，也只读一次
   if (PROG && !force) return Promise.resolve(PROG);
-  if (PROG_P) return force ? PROG_P.catch(() => {}).then(() => progLoad(true)) : PROG_P;
+  if (PROG_P) return force ? PROG_P.catch(() => {}).then(() => progLoad(true, deep)) : PROG_P;
   const me = PROG_P = (async () => {
     try {
-      const r = await progFetch(PROG_WANT_DEEP);
+      const r = await progFetch(!!deep);
       PFULL.clear(); PFULL_AT.clear(); if (r.deep) r.list.forEach(p => PFULL.set(p.id, p));
       PROG = r.list; PROG_DEEP = r.deep; PROG_ERR = ''; PROG_AT = Date.now(); PROG_GEN++;   // 新的拿到手才换掉旧的：读不出来的话，页面上原来的还在
       try { localStorage.setItem('jw_prog_n', String(PROG.length)); } catch (e) {}   // 只记个数：下次打开好知道要不要先给搜索页
@@ -101,9 +101,11 @@ async function progNeed(ids, fresh){   // 取这几个专业的完整资料（�
   }
 }
 const progOld = id => !PROG_NOIDX && Date.now() - (PFULL_AT.get(id) || PROG_AT) > PROG_TTL;   // 这个专业的完整资料是 10 分钟以前取的了
-async function progRefresh(quiet){   // 保存、删除、导入以后：把院校库重新读一遍再画；读不出来也说清楚（改动已经存好了）。返回读没读出来
+// 现在是不是正按关键词「连要求、备注一起搜」着：是的话重读也要连完整资料一起读，搜到的才不会一下子变少
+const progDeepNow = () => PROG_DEEP && !PROG_NOIDX && PS_ON && !!(PF.q || '').trim();
+async function progRefresh(quiet, lite){   // 保存、删除、导入以后：把院校库重新读一遍再画；读不出来也说清楚（改动已经存好了）。返回读没读出来。lite＝只读目录就行
   let ok = true; document.body.classList.add('busy');
-  try { await progLoad(true); } catch (e) { ok = false; if (!quiet) toast('已经存好了，但院校库没能重新读出来（' + e.message + '）。请刷新一下页面再看，不用再点保存', true, 8000); }
+  try { await progLoad(true, !lite && progDeepNow()); } catch (e) { ok = false; if (!quiet) toast('已经存好了，但院校库没能重新读出来（' + e.message + '）。请刷新一下页面再看，不用再点保存', true, 8000); }
   finally { document.body.classList.remove('busy'); }
   if (S.page === 'schools') render();
   return ok;
@@ -111,14 +113,12 @@ async function progRefresh(quiet){   // 保存、删除、导入以后：把院�
 // 手里的院校库放久了（10 分钟以上）：再画院校库页的时候，在后台重读一遍。人正开着卡片、弹窗或者在打字，就先不重画（点开的卡片照样会去取最新的）
 function progStale(){
   if (!PROG || PROG_P || Date.now() - PROG_AT < PROG_TTL) return;
-  PROG_WANT_DEEP = PROG_DEEP && !PROG_NOIDX && PS_ON && !!(PF.q || '').trim();   // 正在「连要求、备注一起搜」：照样连完整资料一起重读，搜到的才不会变少；别的时候只重读目录
-  const pr = progLoad(true); PROG_WANT_DEEP = false;
-  pr.then(() => {
+  progLoad(true, progDeepNow()).then(() => {   // 正在「连要求、备注一起搜」：照样连完整资料一起重读；别的时候只重读目录
     if (S.page !== 'schools') return;
     // 不整页重画（不动搜索框、筛选、光标）：搜索首页只换数字和选项；列表只换下面那一块——学校块开着的还开着，有专业卡片正开着就先不动
     const box = document.getElementById('pg-list');
     if (box) { if (!document.querySelector('.pg-card[open]')) { box.innerHTML = progList(); if (typeof labelTables === 'function') labelTables(); } }
-    else if (document.querySelector('.ps-wrap')) { psRead(); psFill((document.activeElement || {}).tagName !== 'SELECT'); }   // 正点着下拉框：只换数字，不换下拉框本身
+    else if (document.querySelector('.ps-wrap')) { psRead(); psFill(true); }   // 正点着的那个下拉框不会被换掉（psFill 里跳过）
   }, () => { PROG_AT = Date.now() - PROG_TTL + 60e3; });   // 没读出来：过一分钟再试，不连着试
 }
 // 切回这个网页时院校库页正开着：也看一下是不是放久了（这时候通用的后台刷新不一定会重画这一页）
@@ -142,7 +142,13 @@ const progCountTxt = list => { const u = progUniq(list); return `共 ${u} 个专
 const progUniq = ps => new Set(ps.map(p => [p.school, p.level, p.faculty, p.dept].join('|'))).size;   // 同一个专业的不同年度只算一个
 // 关键词只在目录里找（学校、学部、学科、方向、地区这些短的）；要找写在要求、备注里的字，另外点一下把完整资料读进来再找
 const progDeepTip = q => q && !PROG_DEEP ? `。要找的是写在要求、备注里的字（比如 N2、线上）？<button type="button" class="ps-link" data-act="ps-deep">连这些资料一起搜（要等几秒）›</button>` : '';
-const progNone = () => '没有符合条件的专业' + progDeepTip((PF.q || '').trim());
+// 还带着别的条件（只列快截止的、选了方向……）搜不到：多半是条件挡住了，不是库里没有——先说放开条件有几个，不引人去全读。搜索首页和列表共用
+function progLoose(f){
+  const q = (f.q || '').trim(); if (!(f.quick || ['year', 'level', 'field', 'school_type', 'track', 'visa'].some(k => f[k]))) return '';
+  const n = progUniq(progMatch({q})); if (!n) return '';
+  return `这几个条件一起，没有符合的专业。${q ? `只按「${esc(q)}」找有 ${n} 个` : `不限条件有 ${n} 个`} · <button type="button" class="ps-link" data-act="ps-only-q">${q ? '只按这个词找' : '看全部'} ›</button>`;
+}
+const progNone = () => progLoose(PF) || '没有符合条件的专业' + progDeepTip((PF.q || '').trim());
 // 搜到了也可以再点：同一个词可能在这所学校的名字里、又在另一所学校的要求里
 const progDeepMore = () => (PF.q || '').trim() && !PROG_DEEP ? ` · <button type="button" class="ps-link" data-act="ps-deep">连要求、备注一起搜 ›</button>` : '';
 
@@ -156,7 +162,7 @@ function progKick(){   // 院校库还没读：去读
 function progArrive(){   // 读回来了：人正在搜索框里打字就只把数字、下拉的选项补上（不打断输入、不打断输入法），否则重画
   if (S.page !== 'schools') return;
   const w = document.querySelector('.ps-wrap');
-  if (w && PROG && progBig() && document.activeElement && document.activeElement.id === 'ps-q') { psRead(); psFill(true); return; }
+  if (w && PROG && progBig() && w.contains(document.activeElement)) { psRead(); psFill(true); return; }   // 光标在搜索框里、或者正点着某个下拉框
   if (w) psRead();
   render();
 }
@@ -175,7 +181,9 @@ function progStartN(base){
   if (!PROG) return '正在读院校库的目录……可以先输入要搜的学校';
   if (!psAny()) return '输入学校名或者选几个条件，再点「搜索」；也可以直接点下面常用的';
   const n = progUniq(base);
-  return n ? `符合条件的有 <b>${n}</b> 个专业` : '没有符合条件的专业，换个说法试试' + progDeepTip(PS.q);
+  // 有结果也说一声：关键词只找了名字；要找写在要求、备注里的字（N1、英语……）还得点一下
+  return n ? `符合条件的有 <b>${n}</b> 个专业` + (PS.q && !PROG_DEEP ? ` · 关键词找的是学校、专业的名字；<button type="button" class="ps-link" data-act="ps-deep">连要求、备注一起搜 ›</button>` : '')
+    : progLoose(PS) || '没有符合条件的专业，换个说法试试' + progDeepTip(PS.q);
 }
 function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数一起算（打字时只换数字，不用每次都算）
   if (!v2) PS.track = '';   // 旧版没有「文理艺」：不留看不见、清不掉的条件
@@ -192,14 +200,20 @@ function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数
 }
 function progStart(v2){
   const x = psParts(v2, true);
-  return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}"><div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="搜学校、学部、学科（中文、日文、英文都行）" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
+  return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}"><div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="搜学校、学部、学科（中日英文都行）" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
     <div class="ps-f">${x.f}</div><div class="ps-n" id="ps-n">${x.n}</div>
     <div class="ps-lab">${x.lab}</div><div class="ps-quick">${x.quick}</div><div class="ps-note">${x.note}</div></div>`;
 }
 function psFill(all){   // 不重画整页，只把数字（all：连下拉的选项）换成新的——搜索框里正在打的字不受影响
   const w = document.querySelector('.ps-wrap'); if (!w) return;
   const x = psParts(!!w.dataset.v2, all), put = (q, h) => { const el = w.querySelector(q); if (el) el.innerHTML = h; };
-  if (all) { put('.ps-f', x.f); put('.ps-note', x.note); }
+  if (all) {   // 下拉框一个个换选项；正点开着的那个不动（换了会把展开的菜单关掉）
+    const tmp = document.createElement('div'); tmp.innerHTML = x.f; let whole = false;
+    psFill.skip = false;
+    tmp.querySelectorAll('select').forEach(n => { const cur = w.querySelector('#' + n.id); if (!cur) whole = true; else if (cur !== document.activeElement) cur.innerHTML = n.innerHTML; else psFill.skip = true; });   // 跳过的那个：等它松开（focusout）再补
+    if (whole) put('.ps-f', x.f);
+    put('.ps-note', x.note);
+  }
   put('#ps-n', x.n); put('.ps-lab', x.lab); put('.ps-quick', x.quick);
 }
 // 从搜索首页进到列表以后，列表上面那一行：怎么回搜索首页、现在是不是只列「常用入口」那一类
@@ -274,19 +288,34 @@ const ART_FIELD = /艺术|美术|设计|动画|漫画|游戏|影像|电影|写�
 const artByField = p => pv(p, 'track') !== '艺术' && ART_FIELD.test(String(p.field || ''));
 const trkHit = (p, t) => !t || pv(p, 'track') === t || (pv(p, 'track') === '文理皆可' && (t === '文科' || t === '理科')) || (t === '艺术' && artByField(p));   // 文理艺：选文科、理科时「文理皆可」两边都算
 const progFiltered = () => progMatch(PF);
+// 不分学校块、一张张平铺的时候（按截止日排、旧版）：一次先画 400 张，下面给「再显示后面的」；换了条件、排序就从头来（近四千张一起画，旧一点的手机要卡好几秒）
+const PG_STEP = 400;
+function progCap(total){
+  const sig = PS_KEYS.map(k => PF[k] || '').join('|') + '|' + (PF.quick || '') + '|' + (PF.sort || '');
+  if (progCap.sig !== sig) { progCap.sig = sig; progCap.n = PG_STEP; }
+  return Math.min(total, progCap.n);
+}
+const progMore = (shown, total) => total > shown ? `<div class="pg-more"><button type="button" class="btn" data-act="pg-more">再显示后面的 ${Math.min(PG_STEP, total - shown)} 个（还有 ${total - shown} 个没列出来）</button></div>` : '';
+// 每个专业有几位学生在报：先把出愿目标数一遍记着（以前每张卡片都把全部目标扫一遍）
+function progUsed(id){
+  const T = DB.targets || [];
+  if (progUsed.t !== T) { progUsed.t = T; progUsed.m = new Map(); T.forEach(t => { if (t.program_id) progUsed.m.set(t.program_id, (progUsed.m.get(t.program_id) || 0) + 1); }); }
+  return progUsed.m.get(id) || 0;
+}
 function progList(){
   if (typeof v2ProgList === 'function' && document.body.classList.contains('v2')) return v2ProgList();   // 新版：按学校分块、可切换排序（v2d.js）
   if (!PROG.length) return `<div class="card empty">院校库还是空的。点右上角「下载 Excel 模板」，填好后「导入 Excel」；也可以「添加专业」一个个录。</div>`;
+  progCap(0);   // 先对一下条件、排序变没变（变了就回到先画 400 张）
   const list = progFiltered();
   if (!list.length) return `<div class="card empty">${progNone()}</div>`;
   if (PF.quick && typeof v2ScDue === 'function') list.sort((a, b) => v2ScDue(a).localeCompare(v2ScDue(b)) || progCmpAll(a, b));   // 点了「快截止的」「出愿中的」：最急的排前面
-  return `<div class="muted xs" style="margin:2px 0 6px">${progCountTxt(list)}${PF.quick ? ' · 按下一次出愿截止日，从近到远' : ''}${progDeepMore()}</div>` + list.map(progCard).join('');
+  return `<div class="muted xs" style="margin:2px 0 6px">${progCountTxt(list)}${PF.quick ? ' · 按下一次出愿截止日，从近到远' : ''}${progDeepMore()}</div>` + list.slice(0, progCap(list.length)).map(progCard).join('') + progMore(progCap(list.length), list.length);
 }
 const SHOWN_IN_HEAD = ['year','level','track','field','school','school_cn','school_en','region','school_group','faculty','dept','school_ord','school_type','intake','campus','url','url2'];
 /* 2026-11-25 全面检查：院校库到了 3,900 个专业、7,300 轮以后，每张卡片连里面的表格一起画，整页有 38 万个格子、13MB，每敲一个字要卡 1 秒多。
    改成：卡片先只画标题那一行，点开的时候才画里面（各轮日期、全部资料、编辑 / 删除按钮）。卡片上记着专业编号 data-pid。 */
 function progCard(p, o = {}){   // o.inSchool：放在新版「学校块」里，校名、国公私、地区在块头上，卡片不再重复
-  const used = (DB.targets||[]).filter(t => t.program_id===p.id).length, its = progIntakes(p);
+  const used = progUsed(p.id), its = progIntakes(p);
   const itTag = its.length > 1 ? ' · ' + esc(its.join(' / ')) + '入学' : its[0] && its[0] !== '4月' ? ' · ' + esc(its[0]) + '入学' : '';
   return `<details class="card pg-card" data-pid="${p.id}"><summary><div class="row">${o.inSchool ? `<b class="pg-prog">${esc(progName(p) || '（没填学部学科）')}</b>` : `<b class="pg-school" title="${esc([pv(p,'school_cn'), pv(p,'school_en')].filter(Boolean).join(' / '))}">${esc(p.school)}</b>${pv(p,'school_group')?`<span class="muted">${esc(pv(p,'school_group'))}</span>`:''}<span>${esc(progName(p))}</span>`}
       <span class="tag mute">${p.year}${itTag}</span><span class="tag blue">${esc(p.level)}</span>${pv(p,'track')?`<span class="tag trk trk-${{'文科':'w','理科':'l','艺术':'y','文理皆可':'wl'}[pv(p,'track')]||'x'}">${esc(pv(p,'track'))}</span>`:''}${artByField(p)?`<span class="tag trk trk-y" title="考试按${esc(pv(p,'track')||'文科 / 理科')}考，学的是艺术类内容（设计、美术、音乐等）">艺术</span>`:''}${p.field?`<span class="tag gold">${esc(p.field)}</span>`:''}
@@ -337,8 +366,12 @@ async function progFill(el, again){   // again＝人自己点的（点开卡片�
     if (!PFULL.has(id)) { el.insertAdjacentHTML('beforeend', '<div class="pg-wait small">这个专业刚刚被删掉了，刷新一下页面就不会再列出来</div>'); return; }
   }
   if (el.querySelector(':scope > .pg-body')) return;
+  progBodyPut(el, id);
+}
+function progBodyPut(el, id){   // 把卡片里面画上（已经有的换掉），记下这份资料是什么时候取的
+  el.querySelector(':scope > .pg-body')?.remove();
   el.insertAdjacentHTML('beforeend', progBody(PFULL.get(id))); if (typeof labelTables === 'function') labelTables();
-  const nb = el.querySelector(':scope > .pg-body'); if (nb) { nb.dataset.at = PFULL_AT.get(id) || PROG_AT; nb.dataset.gen = PROG_GEN; }   // 记下这份资料是什么时候取的
+  const nb = el.querySelector(':scope > .pg-body'); if (nb) { nb.dataset.at = PFULL_AT.get(id) || PROG_AT; nb.dataset.gen = PROG_GEN; }
 }
 document.addEventListener('click', e => { const s = e.target.closest?.('.pg-card > summary'); if (s && !s.parentElement.open) progFill(s.parentElement, true); }, true);
 document.addEventListener('toggle', e => { if (e.target.matches?.('.pg-card') && e.target.open) progFill(e.target); }, true);
@@ -607,7 +640,9 @@ document.addEventListener('click', async e => {
       let p = null; document.body.classList.add('busy');
       try { p = PROG_NOIDX ? PFULL.get(v) : (await progRpc('programs_by_ids', {ids: [v]}) || [])[0]; } catch(err) { toast('这个专业的资料没读出来：' + err.message, true); return; } finally { document.body.classList.remove('busy'); }
       if (!p) { toast('这个专业刚刚被删掉了，刷新一下页面就不会再列出来', true); return; }
-      PFULL.set(p.id, p); progForm(JSON.parse(JSON.stringify(p)));
+      PFULL.set(p.id, p); PFULL_AT.set(p.id, Date.now());
+      const oc = [...document.querySelectorAll('.pg-card')].find(c => c.dataset.pid === p.id && c.querySelector(':scope > .pg-body')); if (oc) progBodyPut(oc, p.id);   // 底下开着的那张卡片也换成刚取到的
+      progForm(JSON.parse(JSON.stringify(p)));
     }
     if (k === 'pr-add' || k === 'pr-del') {
       const sv = a.closest('.modal').querySelector('[data-act="prog-save"]'), d = progCollect(); d.id = sv.dataset.v || undefined; d.updated_at = sv.dataset.ver || '';
@@ -625,7 +660,7 @@ document.addEventListener('click', async e => {
       if (v) { d.id = v; if (a.dataset.ver) d.ver = a.dataset.ver; }   // 打开窗口时这个专业的「最后改动时间」：之后被别人改过、重新导入过，数据库就不让这份旧的盖上去（第 69 步）
       await act('program_save', {d}, '已保存'); closeModal();
       if (!v) { Object.assign(PF, PF_CLEAR(), {q: d.school}); PS_ON = true; }   // 新加的专业：直接列出这所学校，看得到刚加的那个
-      await progRefresh();
+      await progRefresh(false, !v);
     }
     if (k === 'prog-del') {
       const p = (PROG || []).find(x => x.id === v) || PFULL.get(v); if (!p) return;
@@ -702,8 +737,10 @@ async function psGo(quick, o = {}){
   if (psGo.busy) return; psGo.busy = true;
   const onStart = !!document.querySelector('.ps-wrap'); if (onStart) psRead();
   try {
-    if (o.deep) PROG_WANT_DEEP = true;
-    if (!PROG || (o.deep && !PROG_DEEP)) { document.body.classList.add('busy'); try { if (!PROG) await progLoad(); if (o.deep && !PROG_DEEP) await progLoad(true); } finally { document.body.classList.remove('busy'); } }
+    if (!PROG || PROG_P || (o.deep && !PROG_DEEP)) {   // 还没读 / 正在重读（等它读完再数、再画，不拿马上要换掉的那份来筛）/ 要连完整资料
+      document.body.classList.add('busy');
+      try { if (PROG_P) await PROG_P.catch(() => {}); if (!PROG) await progLoad(); if (o.deep && !PROG_DEEP) await progLoad(true, true); } finally { document.body.classList.remove('busy'); }
+    }
     if (S.page !== 'schools') return;   // 等的时候已经去了别的页：不把人拉回来
     if (onStart) {
       if (o.all) PS_KEYS.forEach(k => PS[k] = '');
@@ -714,7 +751,7 @@ async function psGo(quick, o = {}){
     }
     PS_ON = true; render(); if (onStart) window.scrollTo(0, 0);
   } catch (e) { toast('院校库没读出来：' + e.message, true); }
-  finally { psGo.busy = false; PROG_WANT_DEEP = false; }   // 「连资料一起搜」只管这一次：以后保存、重读还是只读目录
+  finally { psGo.busy = false; }
 }
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('[data-act]'); if (!a) return; const k = a.dataset.act;
@@ -722,11 +759,21 @@ document.addEventListener('click', e => {
   if (k === 'ps-quick') psGo(a.dataset.v);
   if (k === 'ps-all') psGo('', {all: true});
   if (k === 'ps-deep') psGo('', {deep: true});
-  if (k === 'ps-back') { PS_KEYS.forEach(x => PS[x] = PF[x] || ''); Object.assign(PF, PF_CLEAR()); PS_ON = false; render(); window.scrollTo(0, 0); }
-  if (k === 'ps-quick-off') { PF.quick = ''; render(); }
+  if (k === 'ps-back') {
+    PS_KEYS.forEach(x => PS[x] = PF[x] || ''); Object.assign(PF, PF_CLEAR()); PS_ON = false; render(); window.scrollTo(0, 0);
+    // 刚才是「连要求、备注一起搜」：回到首页就不再留着完整资料了，后台换回目录（不然以后每次保存、重读都要全读）
+    if (PROG_DEEP && !PROG_NOIDX) progLoad(true).then(() => { if (S.page === 'schools' && document.querySelector('.ps-wrap')) { psRead(); psFill(true); } }, () => {});
+  }
+  if (k === 'ps-quick-off') { PF.quick = ''; if (PF.sort === 'due') PF.sort = ''; render(); }   // 排序也回到按学校（不然整个院校库会一张张平铺出来）
+  if (k === 'ps-only-q') {   // 放开别的条件，只按搜索框里的词找
+    if (document.querySelector('.ps-wrap')) { PS_KEYS.forEach(x => { if (x !== 'q') { PS[x] = ''; const el = document.getElementById('ps-' + x); if (el) el.value = ''; } }); psGo(''); }
+    else { const q = PF.q; Object.assign(PF, PF_CLEAR(), {q}); render(); }
+  }
+  if (k === 'pg-more') { progCap.n = (progCap.n || PG_STEP) + PG_STEP; const box = document.getElementById('pg-list'); if (box) { box.innerHTML = progList(); if (typeof labelTables === 'function') labelTables(); } }
   if (k === 'ps-retry') { PROG_ERR = ''; render(); }
   if (k === 'pg-retry') progFill(a.closest('.pg-card'), true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'ps-q') { e.preventDefault(); psGo(''); } });
+document.addEventListener('focusout', e => { if (psFill.skip && e.target && /^ps-(year|level|field|school_type|track|visa)$/.test(e.target.id || '')) setTimeout(() => { if (document.querySelector('.ps-wrap')) { psRead(); psFill(true); } }, 0); });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'ps-q') { S.dirtyMain = false; PS.q = String(e.target.value || '').trim(); if (e.isComposing) return; clearTimeout(psCount.t); psCount.t = setTimeout(psCount, (PROG || []).length > 800 ? 160 : 0); } });
 document.addEventListener('change', e => { if (e.target && /^ps-(year|level|field|school_type|track|visa)$/.test(e.target.id || '')) { S.dirtyMain = false; psCount(); } });
