@@ -172,7 +172,7 @@ function v2Nav(){
     return {act: 'page', cur: S.page === 'student' ? 'students' : S.page, groups, bar};
   }
   if (me.role === 'teacher'){
-    const n = v2TCand().filter(lesEnded).length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;   // 2026-11-30：正在上的课不催，下了课才算进数字
+    const n = v2TDue().length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;   // 2026-11-30：正在上的课不催，下了课才算进数字
     return {act: 'tab', cur: S.tab, groups: [['', [['b', '我的学生'], ['a', '课表'], ['c', '反馈批改', n, '反馈·批改'], ['f', '通关点检'], ['d', '我的']]]],
       bar: [['b', '学生', '我的学生'], ['a', '课表', '课表'], ['c', '批改', '反馈·批改', n], ['d', '我的', '我的']]};
   }
@@ -448,7 +448,10 @@ function v2Calendar(){
 /* ═════════════ 老师 ═════════════ */
 const v2TCanWrite = () => DB.lessons.filter(l => (l.date < TODAY || (l.date === TODAY && l.start <= bjHM())) && l.status === 'scheduled' && !fbOf(l));   // 老师能写反馈的课：上过（或正在上）、还没有反馈
 // 2026-11-26：教务已经标了「已上课」的课不算「待写」（和旧版一样，不催老师）；放到「教务已确认」那一类里，想补写还能写
-const v2TCand = () => v2TCanWrite().filter(l => !l.done_manual);   // 老师要写反馈的课（左边数字、首页提示、反馈批改都用这个）
+const v2TCand = () => v2TCanWrite().filter(l => !l.done_manual);   // 老师能写反馈、还没写的课（含正在上的那节）：「反馈批改 · 要做的」里列的就是这些
+// 2026-12-02：凡是「数字」和「催」的地方（左边数字、「要做的」件数、课表顶上的提示、学生名单上的「待写反馈」）都只算下了课的；
+//   正在上的那节照样列在「要做的」里（写着「上课中，可以先写」），但不算进数字。以前只有左边数字这样算，上课那两个小时里和页面上的件数差 1
+const v2TDue = () => v2TCand().filter(lesEnded);
 const v2TExtra = () => v2TCanWrite().filter(l => l.done_manual).reverse();   // 教务确认上过、老师没写的：可以补写，新的在上
 const v2TLesson = l => { const c = course(l.course_id), f = fbOf(l), fl = v2Flag(l);
   return `<button type="button" class="v2-tl ${l.status !== 'scheduled' ? 'off' : ''}" style="--hc:${hue(c.subject)}" data-act="${f ? 't-fb' : 'lesson'}" data-v="${f ? f.id : l.id}"><b>${l.start}–${l.end}</b><span class="n">${esc(stu(c.student_id).name)} · ${esc(c.subject)}${l.kind ? ` · ${esc(l.kind)}` : ''}</span>
@@ -461,7 +464,7 @@ function v2TSched(t){
   const mon = S.v2twk || (S.v2twk = v2WkMon(TODAY)), days = Array.from({length: 7}, (_, i) => addDay(mon, i));
   const ls = lsOfT(t.id).filter(l => l.date >= days[0] && l.date <= days[6]);
   const exs = examGroups(examsOf(exStudentsOfTeacher(t.id))).filter(e => e.date >= days[0] && e.date <= days[6]);
-  const miss = v2TCand();
+  const miss = v2TDue();
   const nav = `<div class="v2-wknav"><button class="btn sm" data-act="v2-twk" data-v="-7" aria-label="上一周">‹</button><b>${v2Range(days)}</b><button class="btn sm" data-act="v2-twk" data-v="7" aria-label="下一周">›</button><button class="btn sm" data-act="v2-twk" data-v="0">本周</button><span class="muted xs">共 ${ls.filter(l => l.status === 'scheduled').length} 节 · 排课、调课提交后要教务批准</span></div>`;
   const shown = v2Phone() ? days.filter(d => d === TODAY || ls.some(l => l.date === d) || exs.some(e => e.date === d)) : days;
   const cols = shown.map(d => `<div class="v2-day ${d === TODAY ? 'today' : ''}"><div class="v2-dayh">${d === TODAY ? '今天 · ' : ''}周${WD[pd(d).getDay()]} <b>${md(d)}</b></div>
@@ -494,7 +497,7 @@ function v2TToday(t){
   const old = cand.filter(l => l.date < TODAY).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));   // 以前没写完的：新的在上
   const nx = tl.length ? null : v2Next(mine)[0];
   const body = tl.length ? tl.map(row).join('') : `<div class="v2-empty">今天没有课${nx ? ` · 下一节：${v2Day(nx.date)} ${nx.start} ${esc(stu(course(nx.course_id).student_id).name)} · ${esc(course(nx.course_id).subject)}` : ''}</div>`;
-  return `<section class="v2-box v2-tdy v2-today" data-n="${cand.length}" data-g="${gN}"><div class="v2-bh"><h3>今天的课 <span class="v2-sub2">${md(TODAY)} 周${WD[pd(TODAY).getDay()]}${tl.length ? ` · ${tl.length} 节` : ''}</span></h3></div>
+  return `<section class="v2-box v2-tdy v2-today" data-n="${cand.filter(lesEnded).length}" data-g="${gN}"><div class="v2-bh"><h3>今天的课 <span class="v2-sub2">${md(TODAY)} 周${WD[pd(TODAY).getDay()]}${tl.length ? ` · ${tl.length} 节` : ''}</span></h3></div>
     <div class="v2-tyl">${body}</div>
     ${old.length ? `<div class="v2-sep">之前还没写反馈的 · ${old.length} 节</div><div class="v2-tyl">${old.slice(0, 3).map(row).join('')}</div>${old.length > 3 ? `<button type="button" class="v2-tdm" data-act="tab" data-v="c" data-todo="1">还有 ${old.length - 3} 节没写反馈<span>全部 ›</span></button>` : ''}` : ''}
     ${gN ? `<button type="button" class="v2-tdm" data-act="v2-go-grade">${gN} 份作业等批改<span>去批改 ›</span></button>` : ''}</section>`;
@@ -523,7 +526,7 @@ function v2TStudents(t){
   const owe = new Set([...cand.map(l => l.course_id), ...DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb && L(f.lesson_id)).map(f => L(f.lesson_id).course_id)]);
   const cs = DB.courses.filter(c => c.teacher_id === t.id && (c.active || owe.has(c.id))), sids = [...new Set(cs.map(c => c.student_id))];
   const mine = lsOfT(t.id);
-  const info = sid => { const pl = cand.filter(l => course(l.course_id).student_id === sid).length,
+  const info = sid => { const pl = cand.filter(l => lesEnded(l) && course(l.course_id).student_id === sid).length,   // 只算下了课的：正在上课的学生不挂「待写反馈」
       g = DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb && cOfF(f)?.student_id === sid).length,
       nx = v2Next(mine.filter(l => course(l.course_id).student_id === sid))[0];
     return {pl, g, nx}; };
@@ -560,6 +563,7 @@ function v2TStudents(t){
 function v2TWrite(t){
   const cand = v2TCand();
   const toGrade = DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb);
+  const liveN = cand.filter(l => !lesEnded(l)).length, todoN = cand.length - liveN + toGrade.length;   // 件数和左边数字同一个算法：正在上的那节列出来、不算进件数
   const dOf = f => L(f.lesson_id).date, allW = DB.feedbacks.filter(f => L(f.lesson_id) && course(L(f.lesson_id).course_id)).sort((a, b) => dOf(b).localeCompare(dOf(a)));
   const wMonths = [...new Set(allW.map(f => dOf(f).slice(0, 7)))], wm = S.v2twM === 'all' || wMonths.includes(S.v2twM) ? S.v2twM : (wMonths[0] || 'all');
   const written = allW.filter(f => wm === 'all' || dOf(f).startsWith(wm));   // Codex 复查第三批第 4 条：按月份看全部，和原来一样
@@ -602,8 +606,8 @@ function v2TWrite(t){
       <div class="row">${uploadBtn('hwref', f.id, '补传作业图片')}${uploadBtn('note', f.id, '上传上课笔记')}</div><div class="muted xs">反馈内容要改，请联系教务老师。</div></div>`; }
   }
   const top = chip === 'done' && wMonths.length ? `<select class="v2-msel" data-change="v2-twm" aria-label="月份">${wMonths.map(m => `<option value="${m}" ${m === wm ? 'selected' : ''}>${ymLabel(m)}</option>`).join('')}<option value="all" ${wm === 'all' ? 'selected' : ''}>全部月份</option></select>` : '';
-  return v2Head('反馈批改') + v2Tri({id: 'tw', label: '反馈批改', items, sel: cur && cur.k, search: '查学生…', chips: [['todo', '要做的', cand.length + toGrade.length], ...(extra.length ? [['extra', '教务已确认', extra.length]] : []), ['done', '我写过的', allW.length]], chip, top,
-    count: chip === 'extra' ? `${items.length} 节 · 不写也可以 · 新的在上` : chip === 'done' ? `${wm === 'all' ? '全部月份' : ymLabel(wm)} · ${items.length} 条 · 新的在上` : `${items.length} 件 · 早的在上`, empty: chip === 'done' ? '还没有写过反馈' : '上完的课都写好反馈了，作业也批完了 👍', detail, emptyDet: '都处理完了 👍'});
+  return v2Head('反馈批改') + v2Tri({id: 'tw', label: '反馈批改', items, sel: cur && cur.k, search: '查学生…', chips: [['todo', '要做的', todoN], ...(extra.length ? [['extra', '教务已确认', extra.length]] : []), ['done', '我写过的', allW.length]], chip, top,
+    count: chip === 'extra' ? `${items.length} 节 · 不写也可以 · 新的在上` : chip === 'done' ? `${wm === 'all' ? '全部月份' : ymLabel(wm)} · ${items.length} 条 · 新的在上` : liveN && !todoN ? `有 ${liveN} 节课正在上，可以先写` : `${todoN} 件 · 早的在上${liveN ? ` · 另有 ${liveN} 节正在上，可以先写` : ''}`, empty: chip === 'done' ? '还没有写过反馈' : '上完的课都写好反馈了，作业也批完了 👍', detail, emptyDet: '都处理完了 👍'});
 }
 
 /* ═════════════ 学生、家长 ═════════════ */
