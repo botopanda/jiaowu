@@ -12,7 +12,7 @@ const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用�
 const PEEK_PID = new URLSearchParams(location.search).get('peek') || '';
 const PEEK = !!PEEK_PID;
 let PEEK_ADMIN = ''; if (PEEK) { try { PEEK_ADMIN = localStorage.getItem('jw_k') || ''; } catch(e) {} }
-const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'change_log_load', 'backup_status', 'ping']);
+const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'change_log_load', 'backup_status', 'ping']);
 // 2026-11-21：链接里带来的新钥匙先不记，打开成功了才记（打不开的不会把这台设备原来记住的身份冲掉）
 let KEY_NEW = '';
 function readKey(){
@@ -306,6 +306,7 @@ function keyDead(){
   document.body.classList.remove('v2', 'busy');
   render = function(){};
   DB = null; DB_ALL = null;
+  try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(e) {}   // 链接失效：这台电脑上记着的院校库目录也清掉（schools.js）
   app.innerHTML = '<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p></div>';
 }
 // 点菜单、切回这个网页时：先马上显示，再在后台取最新数据（别人刚写的反馈、刚排的课）再画一遍
@@ -1342,6 +1343,7 @@ document.addEventListener('click', async e => {
     case 'logout': if (PEEK) { window.close(); break; }   // 「打开看看」：不动本机记住的管理链接
       if (!confirm('退出后，这台设备要重新点专属链接才能进来。确定退出吗？')) break;
       try { localStorage.removeItem('jw_k'); } catch(e) {}
+      try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(e) {}   // 这台电脑上记着的院校库目录也清掉（schools.js）
       location.href = location.origin + location.pathname; break;
     case 'ch-seen-all': { if (PEEK) { toast('现在是「打开看看」，只能看不能改', true); break; } const ids = chSeen().concat(v.split(',')).slice(-500); try { localStorage.setItem('jw_chseen', JSON.stringify(ids)); } catch(e) {} render(); break; }
     case 'ch-seen': { if (PEEK) { toast('现在是「打开看看」，只能看不能改', true); break; } const ids = chSeen().concat(v).slice(-200); try { localStorage.setItem('jw_chseen', JSON.stringify(ids)); } catch(e) {} render(); break; }
@@ -1482,6 +1484,7 @@ document.addEventListener('app-ready', async function start(){
     if (PEEK){ app.innerHTML = `<div class="center"><h2>「打开看看」打不开</h2><p class="muted">${esc(e.message)}</p></div>`; return; }   // 不动本机记住的管理链接
     const bad = /无效|停用/.test(e.message);
     if (bad && !KEY_NEW){ try{ localStorage.removeItem('jw_k'); }catch(_){} }   // 只清掉本机原来记住、现在已经失效的那一个
+    if (bad) { try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(_) {} }   // 链接失效：这台电脑上记着的院校库目录也清掉
     app.innerHTML = `<div class="center"><h2>${bad?'这个链接已失效':'暂时打不开'}</h2><p class="muted">${bad?'链接可能已经停用或更换。请联系教务老师重新发一条链接。':'网络好像不太稳定，请稍后刷新再试。'}</p>${bad?'':'<p><button class="btn" onclick="location.reload()">刷新</button></p>'}</div>`;
   }
 });
