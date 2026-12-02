@@ -150,6 +150,7 @@ function v2Schools(){
   return v2Head('院校库', `${v2Uniq(PROG)} 个专业`, acts) + help + progResBar()
     + `<div class="v2-scbar"><label class="v2-search big">${v2Ic('search')}<input type="search" id="pf-q" placeholder="搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda" value="${esc(PF.q)}" aria-label="搜院校库"></label>
       <div class="v2-sctrk" role="group" aria-label="文理艺">${V2_TRK.map(t => `<button class="v2-chip ${(PF.track || '') === t ? 'on' : ''}" data-act="v2-sc-trk" data-v="${t}">${t || '全部'}<span class="n">${v2Uniq(t ? PROG.filter(p => trkHit(p, t)) : PROG)}</span></button>`).join('')}</div>
+      ${PF.track === '艺术' ? `<div class="v2-sctrk v2-scart" role="group" aria-label="艺术再分">${[['', '艺术全部'], ...ART_ALL].map(([k, l]) => { const n = v2Uniq(PROG.filter(p => isArt(p) && (!k || artCats(p).includes(k)))); return n || !k ? `<button class="v2-chip ${(PF.art || '') === k ? 'on' : ''}" data-act="v2-sc-art" data-v="${k}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>` : ''}
       <div class="v2-scsel"><select id="pf-sort" aria-label="排序">${V2_SC_SORT.map(([v, l]) => `<option value="${v}" ${v === (PF.sort || '') ? 'selected' : ''}>排序：${l}</option>`).join('')}</select>${sel('year', '年度')}${sel('level', '类别')}${sel('field', '方向')}${sel('school_type', '学校类型')}${visaSel()}</div></div>
     <div id="pg-list" class="v2-schools">${progList()}</div>`;
 }
@@ -218,9 +219,30 @@ function v2ProgList(){
 function v2ScInner(ps){
   const multiLv = new Set(ps.map(p => p.level)).size > 1, lvGrp = lv => ps.some(p => p.level === lv && pv(p, 'school_group'));
   const label = p => [multiLv ? p.level : '', pv(p, 'school_group') || (lvGrp(p.level) ? '未分类' : '')].filter(Boolean).join(' · ');
-  let inner = '', gl = null;
-  ps.forEach(p => { const l = label(p); if (l && l !== gl){ inner += `<div class="v2-scgrp">${esc(l)} <span class="muted xs">${v2Uniq(ps.filter(x => label(x) === l))}</span></div>`; } gl = l; inner += progCard(p, {inSchool: true}); });
+  const big = ps.length > V2_FAC_MIN;   // 这所学校列出来的专业多：每一小组里再按学部收起来
+  let inner = '', gl = null, buf = [];
+  const flush = () => { inner += big ? v2ScFacs(buf) : buf.map(p => progCard(p, {inSchool: true})).join(''); buf = []; };
+  ps.forEach(p => { const l = label(p); if (l && l !== gl){ flush(); inner += `<div class="v2-scgrp">${esc(l)} <span class="muted xs">${v2Uniq(ps.filter(x => label(x) === l))}</span></div>`; } gl = l; buf.push(p); });
+  flush();
   return inner;
+}
+/* 专业多的学校（2026-12-02）：一所学校搜出来几十个专业排成一大排，看着吃力。超过 12 个的时候按学部收成一行一行（学部名＋几个专业＋里面有哪些学科），
+   点开再看里面的专业；只有一个学部的（比如艺术大学）按学科收。只有一个专业的学部不收，直接放卡片。自己点开的记着，筛选、换排序以后还开着。 */
+const V2_FAC_MIN = 12;
+function v2ScFacs(ps){
+  if (!ps.length) return '';
+  const school = ps[0].school, byFac = new Set(ps.map(p => p.faculty || '')).size > 1;
+  const key = p => byFac ? (p.faculty || '（没填学部）') : (String(p.dept || '').split(/[\s　]/)[0] || p.faculty || '（没填学科）');
+  const m = new Map(); ps.forEach(p => { const k = key(p); if (!m.has(k)) m.set(k, []); m.get(k).push(p); });
+  if (m.size < 2) return ps.map(p => progCard(p, {inSchool: true})).join('');
+  const open = S.v2facOpen || {};
+  return [...m.entries()].map(([k, xs]) => {
+    if (xs.length < 2) return progCard(xs[0], {inSchool: true});
+    const id = school + '|' + k, names = [...new Set(xs.map(p => byFac ? (p.dept || '') : String(p.dept || '').slice(k.length).trim()).filter(Boolean))];
+    const due = xs.map(v2ScDue).filter(d => d < '9998').sort()[0];
+    return `<details class="v2-scfac" data-k="${esc(id)}" ${open[id] ? 'open' : ''}><summary><span class="v2-scarr">›</span><b>${esc(k)}</b><span class="n">${v2Uniq(xs)} 个专业</span><span class="muted xs v2-scfp">${esc(names.join('、'))}</span>${due ? `<span class="muted xs v2-scfd">最近截止 ${dS(due)}</span>` : ''}</summary>
+      <div class="v2-scfin">${xs.map(p => progCard(p, {inSchool: true, noFac: byFac})).join('')}</div></details>`;
+  }).join('');
 }
 // 学校块展开的时候才画里面（点校名那一下先画好；程序直接打开的，toggle 时补上）
 function v2ScFill(d){
@@ -235,7 +257,9 @@ document.addEventListener('change', e => { if (e.target.id === 'pf-sort'){ PF.so
 document.addEventListener('click', e => {
   const s = e.target.closest('.v2-scblk > summary'); if (s){ (S.v2scOpen ||= {})[s.parentElement.dataset.s] = !s.parentElement.open; return; }
   const a = e.target.closest('[data-act="v2-sc-all"]'); if (a){ S.v2scAll = a.dataset.v === '1'; S.v2scOpen = {}; v2ScRedraw(); }
-  const t = e.target.closest('[data-act="v2-sc-trk"]'); if (t){ PF.track = t.dataset.v; document.querySelectorAll('[data-act="v2-sc-trk"]').forEach(b => b.classList.toggle('on', b === t)); v2ScRedraw(); }
+  const t = e.target.closest('[data-act="v2-sc-trk"]'); if (t){ PF.track = t.dataset.v; PF.art = ''; render(); return; }   // 整页重画：选了「艺术」下面要多出一排细分
+  const ar = e.target.closest('[data-act="v2-sc-art"]'); if (ar){ PF.art = ar.dataset.v; document.querySelectorAll('[data-act="v2-sc-art"]').forEach(b => b.classList.toggle('on', b === ar)); v2ScRedraw(); return; }
+  const fs = e.target.closest('.v2-scfac > summary'); if (fs){ (S.v2facOpen ||= {})[fs.parentElement.dataset.k] = !fs.parentElement.open; }
 });
 
 /* ───────── 待处理：搜索（只隐藏、不重画，按钮里填了一半的不会丢）＋ 从总览「去处理」跳过来时定位那一件 ───────── */

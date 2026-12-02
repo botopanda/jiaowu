@@ -567,6 +567,19 @@ body.v2[data-theme="night"] .tag.vz-late{background:#4a1f1f!important;color:#ffb
 .v2-scn{margin-left:auto}
 .v2-scin{display:flex;flex-direction:column;gap:6px}
 .v2-scgrp{font-weight:800;font-size:13px;color:var(--muted);margin:6px 6px 0}
+/* 专业多的学校：按学部收成一行一行（2026-12-02） */
+.v2-scfac{background:var(--card2,var(--sunk));border-radius:14px}
+.v2-scfac>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;font-size:14px}
+.v2-scfac>summary::-webkit-details-marker{display:none}
+.v2-scfac[open]>summary .v2-scarr{transform:rotate(90deg)}
+.v2-scfac>summary b{flex:none;font-weight:800}
+.v2-scfac>summary .n{flex:none;font-size:12px;font-weight:700;color:var(--muted)}
+.v2-scfp{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-scfd{flex:none}
+.v2-scfin{display:flex;flex-direction:column;gap:6px;padding:0 8px 10px 26px}
+.v2-scfac .pg-card{background:var(--paper)}
+.v2-scart .v2-chip{padding:6px 13px;font-size:13px;font-weight:700}
+@media (max-width:760px){.v2-scfac>summary{flex-wrap:wrap;gap:4px 10px}.v2-scfp{flex-basis:100%;order:3;padding-left:24px}.v2-scfin{padding-left:10px}}
 .v2-scblk .pg-card{border-radius:14px}
 .v2-scblk .pg-prog{font-size:14px;font-weight:700}
 @media (max-width:760px){.v2-scn{margin-left:20px;flex-basis:100%}}
