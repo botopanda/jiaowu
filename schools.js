@@ -233,6 +233,7 @@ function progArrive(){   // 读回来了：人正在搜索框里打字就只把�
   render();
 }
 function progGate(v2){   // 返回要先显示的东西；空＝可以画列表了
+  if (typeof AIM !== 'undefined' && AIM.on && typeof aimView === 'function') return aimView();   // 正在看「按学生情况找」的结果（aimatch.js）
   progStale();
   if (PROG && (PS_ON || !progBig())) return '';
   if (!PROG) {
@@ -270,7 +271,7 @@ function progStart(v2){
   const x = psParts(v2, true);
   return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}"><div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="搜学校、学部、学科（中日英文都行）" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
     <div class="ps-f">${x.f}</div><div class="ps-n" id="ps-n">${x.n}</div>
-    <div class="ps-lab">${x.lab}</div><div class="ps-quick">${x.quick}</div><div class="ps-note">${x.note}</div><div class="ps-chkbox">${progChkNote()}</div></div>`;
+    <div class="ps-lab">${x.lab}</div><div class="ps-quick">${x.quick}</div>${typeof aimBox === 'function' ? aimBox() : ''}<div class="ps-note">${x.note}</div><div class="ps-chkbox">${progChkNote()}</div></div>`;
 }
 function psFill(all){   // 不重画整页，只把数字（all：连下拉的选项）换成新的——搜索框里正在打的字不受影响
   const w = document.querySelector('.ps-wrap'); if (!w) return;
@@ -870,7 +871,7 @@ document.addEventListener('click', e => {
   if (k === 'pg-more') { progCap.n = (progCap.n || PG_STEP) + PG_STEP; const box = document.getElementById('pg-list'); if (box) { box.innerHTML = progList(); if (typeof labelTables === 'function') labelTables(); } }
   if (k === 'ps-retry') { PROG_ERR = ''; render(); }
   if (k === 'ps-recheck') { progChkSet('chk'); PROG_CHK_AT = 0; progChkPaint(); progVerify(); }
-  if (k === 'ps-apply') progListRedraw();
+  if (k === 'ps-apply') { progListRedraw(); progChkPaint(); }   // 列表换成最新的，「有更新」那句马上拿掉
   if (k === 'pg-retry') progFill(a.closest('.pg-card'), true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'ps-q') { e.preventDefault(); psGo(''); } });
