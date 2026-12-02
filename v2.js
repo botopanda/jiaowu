@@ -818,8 +818,11 @@ document.addEventListener('click', async e => {
     case 'v2-tslot': S.alPre = {d: v, s: '18:00', e: '20:00', one: true}; addLessonModal(); break;
     case 'v2-go-write': {   // 老师「我的学生」→ 反馈批改，直接选中这个学生的第一件
       S.tab = 'c'; S.v2chip.tw = 'todo'; S.v2q.tw = '';   // 2026-11-25：反馈页搜索框里留着别的学生名字时，会选到别人的课——跳过去先清搜索
-      const l = DB.lessons.find(x => (x.date < TODAY || (x.date === TODAY && x.start <= bjHM())) && x.status === 'scheduled' && !fbOf(x) && !x.done_manual && course(x.course_id).student_id === v);
-      const f = !l && DB.feedbacks.find(x => x.hw_sub && !x.hw_fb && cOfF(x)?.student_id === v);
+      // 2026-12-02（Codex 复查）：按钮上写什么就打开什么——「写反馈」＝这个学生下了课没写的课；没有的话「批改作业」＝等批改的作业。
+      //   以前这里把正在上的那节也算「待写」，学生只有一节正在上的课、另有作业要批时，点「批改作业」打开的却是那节课的反馈表
+      const mine = x => course(x.course_id).student_id === v;
+      const f = !v2TDue().some(mine) && DB.feedbacks.find(x => x.hw_sub && !x.hw_fb && cOfF(x)?.student_id === v);
+      const l = !f && (v2TDue().find(mine) || v2TCand().find(mine));   // 最后一个是保险：页面开久了、按钮还在，只剩正在上的那节——就打开它（可以先写）
       S.v2sel.tw = l ? 'w:' + l.id : f ? 'g:' + f.id : null; wTags.clear();
       if (v2Phone() && S.v2sel.tw) S.v2open = 'tw';
       render(); window.scrollTo(0, 0); break; }
