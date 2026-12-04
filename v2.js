@@ -542,7 +542,7 @@ function v2TStudents(t){
     const s = stu(cur.k), my = cs.filter(c => c.student_id === s.id), i = info(s.id), up = v2Next(mine.filter(l => course(l.course_id).student_id === s.id)).slice(0, 5);
     const fs = DB.feedbacks.filter(f => cOfF(f)?.student_id === s.id).slice(-3).reverse();
     detail = `<div class="v2-card"><div class="v2-ph">${v2Ava(s.name, true)}<div class="v2-pt"><h2>${esc(s.name)}</h2><p>${[s.direction || s.track, s.target_ym ? `目标 ${tgtLabel(s.target_ym)}` : ''].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</p></div>
-      <div class="v2-acts">${i.pl + i.g ? `<button class="btn pri sm" data-act="v2-go-write" data-v="${s.id}">${i.pl ? '写反馈' : '批改作业'} ›</button>` : ''}</div></div>
+      <div class="v2-acts">${i.pl + i.g ? `<button class="btn pri sm" data-act="v2-go-write" data-v="${s.id}|${i.pl ? 'w' : 'g'}">${i.pl ? '写反馈' : '批改作业'} ›</button>` : ''}</div></div>
       <div class="v2-grid">
         ${my.map(c => { const fsC = DB.feedbacks.filter(f => L(f.lesson_id)?.course_id === c.id), lastF = fsC[fsC.length - 1], nx = v2Next(mine.filter(l => l.course_id === c.id))[0];
           return v2Box(`${subjTag(c.subject)}`, `<dl class="kv small"><dt>下节课</dt><dd>${nx ? `${v2Day(nx.date)} ${nx.start}–${nx.end}${v2FlagTag(nx)}` : '—'}</dd>
@@ -820,10 +820,13 @@ document.addEventListener('click', async e => {
       S.tab = 'c'; S.v2chip.tw = 'todo'; S.v2q.tw = '';   // 2026-11-25：反馈页搜索框里留着别的学生名字时，会选到别人的课——跳过去先清搜索
       // 2026-12-02（Codex 复查）：按钮上写什么就打开什么——「写反馈」＝这个学生下了课没写的课；没有的话「批改作业」＝等批改的作业。
       //   以前这里把正在上的那节也算「待写」，学生只有一节正在上的课、另有作业要批时，点「批改作业」打开的却是那节课的反馈表
-      const mine = x => course(x.course_id).student_id === v;
-      const f = !v2TDue().some(mine) && DB.feedbacks.find(x => x.hw_sub && !x.hw_fb && cOfF(x)?.student_id === v);
-      const l = !f && (v2TDue().find(mine) || v2TCand().find(mine));   // 最后一个是保险：页面开久了、按钮还在，只剩正在上的那节——就打开它（可以先写）
-      S.v2sel.tw = l ? 'w:' + l.id : f ? 'g:' + f.id : null; wTags.clear();
+      // 2026-12-04（Codex 最后复查）：按钮上记着画的时候写的是「写反馈」(w) 还是「批改作业」(g)。以前点的时候重新判断——老师停在这页、中途下了课，
+      //   按钮还写「批改作业」，点了却打开刚下课那节的反馈表。现在按按钮上写的打开；那一种已经没了（刚批完、刚写完），才换另一种
+      const [sid, want] = String(v).split('|'), mine = x => course(x.course_id).student_id === sid;
+      const g = DB.feedbacks.find(x => x.hw_sub && !x.hw_fb && cOfF(x)?.student_id === sid);
+      const w = v2TDue().find(mine) || v2TCand().find(mine);   // 最后一个是保险：页面开久了、按钮还在，只剩正在上的那节——就打开它（可以先写）
+      const pick = want === 'g' ? (g ? 'g' : w ? 'w' : '') : want === 'w' ? (w ? 'w' : g ? 'g' : '') : (v2TDue().some(mine) ? 'w' : g ? 'g' : w ? 'w' : '');
+      S.v2sel.tw = pick === 'w' ? 'w:' + w.id : pick === 'g' ? 'g:' + g.id : null; wTags.clear();
       if (v2Phone() && S.v2sel.tw) S.v2open = 'tw';
       render(); window.scrollTo(0, 0); break; }
     case 'v2-go-wl': {   // 「今天的课」、课表卡片上的「写反馈」：直接打开这一节的反馈表
