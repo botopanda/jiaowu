@@ -317,7 +317,7 @@ const staleTag = p => { const v = pv(p, 'verified_on'); return v && dBetween(v, 
 function pgSchools(){
   PF.track = ''; PF.art = ''; PF.sort = '';   // 旧版没有「文理艺」按钮和排序：从新版切回来时，不能还留着看不见、清不掉的筛选（2026-11-25）
   const head =`<div class="ph"><h2>院校库</h2><span class="row"><a class="btn sm" href="院校库导入模板.xlsx" download>下载 Excel 模板</a>
-    <label class="btn sm" for="prog-file">导入 Excel</label><input type="file" id="prog-file" accept=".xlsx,.csv" data-change="prog-import" hidden>
+    <label class="btn sm" for="prog-file">导入 Excel</label><input type="file" id="prog-file" accept=".xlsx,.csv" data-change="prog-import" hidden>${typeof resImportBtn === 'function' ? resImportBtn() : ''}
     <button class="btn pri" data-act="prog-new">＋ 添加专业</button></span></div>
   <div class="hint">一个专业一张卡片，点开看全部资料和各轮入试日期。学生的「大学与出愿」可以直接从这里带入。导入时，同年度、同学校、同学部学科的会更新，其他的新增。</div>`;
   const gate = progGate(false); if (gate) return head + gate;   // 还没读进来：正在读 / 搜索首页
@@ -428,6 +428,7 @@ function progBody(p){
           <td class="num">${dS(r.apply_start)}${r.apply_start||r.apply_end?'–':''}${dS(r.apply_end)}</td><td class="num">${dS(r.docs_due)}</td><td class="num">${dS(r.first_result)}</td><td class="num">${dS(r.written_date)}</td><td class="num">${dS(r.interview_date)}</td><td class="num">${dS(r.result_date)}</td><td class="num">${dS(r.procedure_due)}</td>
           <td class="xs">${esc(rv(r,'content'))}${rExtra.filter(f => !['r_mode','r_place','content','r_visa','r_intake'].includes(f.k) && rv(r, f.k)).map(f => `<div class="muted">${esc(rv(r, f.k))}</div>`).join('')}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="muted small">还没有填入试日期</div>'}
+      ${typeof resSlot === 'function' ? resSlot(p) : ''}
       ${pv(p,'campus')?`<div class="small"><span class="muted">校区：</span>${esc(pv(p,'campus'))}</div>`:''}
       <div class="pg-grps">${groups}</div>
       <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}
@@ -465,6 +466,7 @@ function progBodyPut(el, id){   // 把卡片里面画上（已经有的换掉）
   el.querySelector(':scope > .pg-body')?.remove();
   el.insertAdjacentHTML('beforeend', progBody(PFULL.get(id))); if (typeof labelTables === 'function') labelTables();
   const nb = el.querySelector(':scope > .pg-body'); if (nb) { nb.dataset.at = PFULL_AT.get(id) || PROG_AT; nb.dataset.gen = PROG_GEN; }
+  if (typeof resFill === 'function') resFill(el);   // 往年入试结果（results.js）：画好以后去取
 }
 document.addEventListener('click', e => { const s = e.target.closest?.('.pg-card > summary'); if (s && !s.parentElement.open) progFill(s.parentElement, true); }, true);
 document.addEventListener('toggle', e => { if (e.target.matches?.('.pg-card') && e.target.open) progFill(e.target); }, true);
@@ -584,8 +586,10 @@ async function readXlsx(buf){
       if (t === 's') val = shared[+v] ?? '';
       else if (t === 'inlineStr') val = [...tags(c, 't')].map(x => x.textContent).join('');
       else if (t === 'n' || !t) val = v === '' ? '' : {num: v};
+      if (v === '' && t !== 'inlineStr' && tags(c, 'f').length) arr.fx = 1;   // 有公式、文件里没存计算结果：读出来是空的（往年入试结果导入时当坏行；院校库导入照旧）
       arr[colIdx(c.getAttribute('r') || 'A1')] = val;
     }
+    arr.n = +row.getAttribute('r') || 0;   // 原表第几行（Excel 不存空行，按顺序数会对不上）
     rows.push(arr);
   }
   return rows;

@@ -1200,3 +1200,9 @@ body[data-theme="night"] .aim-warn{background:#3a2e17;color:#e9c486}
 .aim-droplist b{color:var(--ink);font-weight:700}.aim-drop p{margin:6px 2px 0;font-size:12.5px}
 .aim-modal{background:transparent;padding:0}
 @media (max-width:760px){.aim-top b{flex-basis:100%}.aim-due{margin-left:0}.aim-more{flex-wrap:wrap}.aim-more input{flex-basis:100%;padding:6px 0}}
+
+/* 院校库：往年入试结果（results.js，2026-12-05） */
+.pg-res-box{display:flex;flex-direction:column;gap:4px}
+.pg-res-note{margin:2px 0}
+table.pg-res-t td.num{white-space:nowrap}
+.pg-res-more summary{cursor:pointer;color:var(--muted)}

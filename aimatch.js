@@ -217,7 +217,7 @@ document.addEventListener('click', async e => {
     document.body.classList.add('busy');
     try { await progNeed([id], true); } catch (err) { toast('这个专业的资料没读出来：' + err.message, true); return; } finally { document.body.classList.remove('busy'); }
     const full = PFULL.get(id); if (!full) { toast('这个专业刚刚被删掉了', true); return; }
-    openModal(`${mHead(esc(`${p.school}　${progName(p)}`))}<div class="pg-card aim-modal">${progBody(full)}</div>`, 'xl');   // 标题里的校名、专业名当成文字（不当成网页代码） if (typeof labelTables === 'function') labelTables();
+    openModal(`${mHead(esc(`${p.school}　${progName(p)}`))}<div class="pg-card aim-modal">${progBody(full)}</div>`, 'xl'); if (typeof resFill === 'function') resFill();   // 标题里的校名、专业名当成文字（不当成网页代码） if (typeof labelTables === 'function') labelTables();
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'aim-more') { e.preventDefault(); document.querySelector('[data-act="aim-more"]')?.click(); } });

@@ -12,7 +12,7 @@ const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用�
 const PEEK_PID = new URLSearchParams(location.search).get('peek') || '';
 const PEEK = !!PEEK_PID;
 let PEEK_ADMIN = ''; if (PEEK) { try { PEEK_ADMIN = localStorage.getItem('jw_k') || ''; } catch(e) {} }
-const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'change_log_load', 'backup_status', 'ping']);
+const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'exam_results_for', 'exam_results_summary', 'change_log_load', 'backup_status', 'ping']);
 // 2026-11-21：链接里带来的新钥匙先不记，打开成功了才记（打不开的不会把这台设备原来记住的身份冲掉）
 let KEY_NEW = '';
 function readKey(){
@@ -54,7 +54,7 @@ const RPC_NOSIGN = new Set([...PEEK_OK, 'app_load', 'ui_pref_load', 'ui_pref_set
 async function ownerViewSync(fn){
   let own = false; try { own = !!(DB_ALL && DB_ALL.me && DB_ALL.me.owner); } catch(e) {}
   if (!own || PEEK || RPC_NOSIGN.has(fn)) return;
-  if (fn === 'programs_import' && ownerViewSync.b === S.book && Date.now() - (ownerViewSync.at || 0) < 3000) return;   // 导入院校库一批接一批：3 秒内不重复说（别的保存每次都说）
+  if ((fn === 'programs_import' || fn === 'exam_results_import') && ownerViewSync.b === S.book && Date.now() - (ownerViewSync.at || 0) < 3000) return;   // 导入院校库一批接一批：3 秒内不重复说（别的保存每次都说）
   ownerViewSync.b = S.book; ownerViewSync.at = Date.now();
   try { await fetch(`${SB_URL}/rest/v1/rpc/owner_set_view`, {method: 'POST', headers: {apikey: SB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({k: KEY, b: S.book})}); } catch(e) {}
 }
