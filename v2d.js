@@ -141,6 +141,7 @@ async function v2LgAuto(){
 
 /* ═════════════ 院校库（2026-11-23）：结构不变——上面搜索＋四个筛选，下面一个专业一张卡片、点开看各轮日期和全部资料；只换样子 ═════════════ */
 function v2Schools(){
+  PROG_OLD = false;
   const acts = `<a class="btn sm" href="院校库导入模板.xlsx" download>下载 Excel 模板</a><label class="btn sm" for="prog-file">导入 Excel</label><input type="file" id="prog-file" accept=".xlsx,.csv" data-change="prog-import" hidden>${typeof resImportBtn === 'function' ? resImportBtn() : ''}<button class="btn pri sm" data-act="prog-new">${v2Ic('plus')}添加专业</button>`;
   const help = `<details class="v2-help"><summary>怎么用 ›</summary><div class="small"><p>一个专业一张卡片，点开看全部资料和各轮入试日期。学生的「大学与出愿」可以直接从这里带入。导入 Excel 时，同年度、同学校、同学部学科的会更新，其他的新增。</p>
     <p><b>学生情况</b>：选「有留学签证」「没签证、能来日本考」「没签证、不来日本」，只显示这个学生有能考的轮次的专业；卡片里考不了的轮次变淡。每一轮都标了没有留学签证能不能考；合格发表离入学不到 3 个月的标「办签证时间紧」，不到 2 个月的标「很可能来不及」（没签证的学生考上后办 COE＋签证通常要 2〜3 个月）。</p></div></details>`;
@@ -151,6 +152,7 @@ function v2Schools(){
     + `<div class="v2-scbar"><label class="v2-search big">${v2Ic('search')}<input type="search" id="pf-q" placeholder="搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda" value="${esc(PF.q)}" aria-label="搜院校库"></label>
       <div class="v2-sctrk" role="group" aria-label="文理艺">${V2_TRK.map(t => `<button class="v2-chip ${(PF.track || '') === t ? 'on' : ''}" data-act="v2-sc-trk" data-v="${t}">${t || '全部'}<span class="n">${v2Uniq(t ? PROG.filter(p => trkHit(p, t)) : PROG)}</span></button>`).join('')}</div>
       ${PF.track === '艺术' ? `<div class="v2-sctrk v2-scart" role="group" aria-label="艺术再分">${[['', '艺术全部'], ...ART_ALL].map(([k, l]) => { const n = v2Uniq(PROG.filter(p => isArt(p) && (!k || artCats(p).includes(k)))); return n || !k ? `<button class="v2-chip ${(PF.art || '') === k ? 'on' : ''}" data-act="v2-sc-art" data-v="${k}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>` : ''}
+      ${v2ScSubRow()}
       <div class="v2-scsel"><select id="pf-sort" aria-label="排序">${V2_SC_SORT.map(([v, l]) => `<option value="${v}" ${v === (PF.sort || '') ? 'selected' : ''}>排序：${l}</option>`).join('')}</select>${sel('year', '年度')}${sel('level', '类别')}${sel('field', '方向')}${sel('school_type', '学校类型')}${visaSel()}</div></div>
     <div id="pg-list" class="v2-schools">${progList()}</div>`;
 }
@@ -158,6 +160,15 @@ function v2Schools(){
 /* ───────── 院校库：排序＋按学校分块（2026-11-23） ─────────
    学校名（默认）：拼音 A→Z，有中文校名用中文校名排；地区：北→南（都道府县顺序）；国公立私立：国立→公立→私立；
    这三种都是一所学校一个块，块里放这所学校的专业。出愿截止近的：不分块，按下一轮出愿截止日从近到远平铺。 */
+// 艺术选了某一大类：下面再一排细分方向（写真、电影……），数字是院校库里标了它的专业数；只有一个能选的就不出这一排（2026-12-05）
+function v2ScSubRow(){
+  const k = PF.art || (PF.sub ? artSubCats(PF.sub)[0] || 'other' : '');
+  if (PF.track !== '艺术' || !k || !PROG) return '';
+  const n = s => v2Uniq(PROG.filter(p => isArt(p) && pfVals(p, 'field').includes(s)));   // 细分方向的个数：标了它的艺术专业都算（和筛选一样，不再卡大类）
+  const ch = [['', artLabel(k) + '全部', v2Uniq(PROG.filter(p => isArt(p) && artCats(p).includes(k)))], ...artSubsOf(k).map(s => [s, s, n(s)]).filter(c => c[2] || c[0] === PF.sub)];
+  if (PF.sub && !ch.some(c => c[0] === PF.sub)) ch.push([PF.sub, PF.sub, n(PF.sub)]);   // 选着的一定要看得到、点得掉
+  return ch.length > 2 || PF.sub ? `<div class="v2-sctrk v2-scart v2-scsub" role="group" aria-label="细分方向">${ch.map(([v, l, n]) => `<button class="v2-chip ${(PF.sub || '') === v ? 'on' : ''}" data-act="v2-sc-sub" data-v="${esc(v)}">${esc(l)}<span class="n">${n}</span></button>`).join('')}</div>` : '';
+}
 const V2_TRK = ['', '文科', '理科', '艺术'];   // 文理艺：大块按考试方式分（「文理皆可」在文科、理科里都算）
 const V2_SC_SORT = [['', '学校名'], ['region', '地区'], ['type', '国公立私立'], ['due', '出愿截止近的']];
 const V2_PREF = ['北海道','青森','岩手','宮城|宫城','秋田','山形','福島|福岛','茨城','栃木','群馬|群马','埼玉','千葉|千叶','東京|东京','神奈川','新潟','富山','石川','福井','山梨','長野|长野','岐阜','静岡|静冈','愛知|爱知','三重','滋賀|滋贺','京都','大阪','兵庫|兵库','奈良','和歌山','鳥取|鸟取','島根|岛根','岡山|冈山','広島|广岛','山口','徳島|德岛','香川','愛媛|爱媛','高知','福岡|福冈','佐賀|佐贺','長崎|长崎','熊本','大分','宮崎|宫崎','鹿児島|鹿儿岛','沖縄|冲绳'];
@@ -257,8 +268,11 @@ document.addEventListener('change', e => { if (e.target.id === 'pf-sort'){ PF.so
 document.addEventListener('click', e => {
   const s = e.target.closest('.v2-scblk > summary'); if (s){ (S.v2scOpen ||= {})[s.parentElement.dataset.s] = !s.parentElement.open; return; }
   const a = e.target.closest('[data-act="v2-sc-all"]'); if (a){ S.v2scAll = a.dataset.v === '1'; S.v2scOpen = {}; v2ScRedraw(); }
-  const t = e.target.closest('[data-act="v2-sc-trk"]'); if (t){ PF.track = t.dataset.v; PF.art = ''; render(); return; }   // 整页重画：选了「艺术」下面要多出一排细分
-  const ar = e.target.closest('[data-act="v2-sc-art"]'); if (ar){ PF.art = ar.dataset.v; document.querySelectorAll('[data-act="v2-sc-art"]').forEach(b => b.classList.toggle('on', b === ar)); v2ScRedraw(); return; }
+  const t = e.target.closest('[data-act="v2-sc-trk"]'); if (t){ PF.track = t.dataset.v; PF.art = ''; PF.sub = ''; render(); return; }   // 整页重画：选了「艺术」下面要多出一排细分
+  const ar = e.target.closest('[data-act="v2-sc-art"]'); if (ar){ PF.art = ar.dataset.v; PF.sub = ''; document.querySelectorAll('[data-act="v2-sc-art"]').forEach(b => b.classList.toggle('on', b === ar));
+    const old = document.querySelector('.v2-scsub'), row = v2ScSubRow(); if (old) old.outerHTML = row; else if (row) ar.closest('.v2-scart').insertAdjacentHTML('afterend', row);   // 细分方向那一排换成这一类的（不整页重画，滚动位置、搜索框都不动）
+    v2ScRedraw(); return; }
+  const su = e.target.closest('[data-act="v2-sc-sub"]'); if (su){ PF.sub = su.dataset.v; document.querySelectorAll('[data-act="v2-sc-sub"]').forEach(b => b.classList.toggle('on', b === su)); v2ScRedraw(); return; }
   const fs = e.target.closest('.v2-scfac > summary'); if (fs){ (S.v2facOpen ||= {})[fs.parentElement.dataset.k] = !fs.parentElement.open; }
 });
 
