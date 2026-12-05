@@ -31,10 +31,20 @@ function aimDue(p, visa, intake){   // intake＝学生要的入学时期：明�
   if (!rs.length) return '';
   return rs.map(r => r.apply_end || '9998-12-31').sort()[0];
 }
-function aimPick(c){
+// 2026-12-05 第三版：AI 理解时另外写出「要学的细分专业」（majors）、明说也可以的「相近的」（near）、拿去对名字的搜索词（major_words）。
+//   有细分专业时不再按艺术大类挑（大类太粗：「影像电影」115 个专业里写真只有 7 个），而是：
+//   对口＝「方向」里有要学的细分专业，或者学部学科名里有搜索词；相近＝「方向」里有相近的；
+//   opt.wide（结果页上点「也看看同一大类的其他方向」）：再加上同一大类里的其他艺术专业。都不沾的不要
+const AIM_TIER = {1: '对口', 2: '相近', 3: '同一大类的其他方向'};
+function aimPick(c, opt = {}){
   const years = pfOpts('year').map(String), yr = c.year && years.includes(String(c.year)) ? String(c.year) : '';   // 院校库里没有这个年度的资料：不按年度卡（不然一个都出不来），结果页上会写明
-  const f = {track: c.track || '', art: c.track === '艺术' ? (c.art || '') : '', level: c.level || '', year: yr, visa: c.visa || '', school_type: c.school_type || ''};
   const arr = v => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean);
+  const majors = arr(c.majors).filter(x => ART_SUBS.includes(x)), near = arr(c.near).filter(x => ART_SUBS.includes(x) && !majors.includes(x));
+  const WIDE = ['デザイン', 'メディア', '芸術', 'アート', 'art', 'design', 'media', '设计', '設計', '艺术', '藝術', '媒体', '情報', '信息', '映像', '影像'].map(fz);
+  const mWords = [...new Set(arr(c.major_words).concat(majors))].filter(w => fz(w).length >= 2 && !WIDE.includes(fz(w)));   // 宽泛的词统一写法以后再挡（任务54 高 2）
+  // 有细分专业时：不按艺术大类筛；考的是艺术的也不先按「艺术」卡（明说要学 / 可以接受的方向，考文科的也该进来；对不对口看细分方向，能不能考留给细看）
+  const f = {track: majors.length && c.track === '艺术' ? '' : c.track || '', art: c.track === '艺术' && !majors.length ? (c.art || '') : '', level: c.level || '', year: yr, visa: c.visa || '', school_type: c.school_type || ''};
+  const subOf = p => pfVals(p, 'field').filter(x => ART_SUBS.includes(x)), mine = p => majors.length > 0 && subOf(p).some(x => majors.includes(x));
   const regs = arr(c.regions), kws = arr(c.keywords), schs = arr(c.schools), it = c.intake || '';
   const kwHit = p => kws.filter(w => fzHit(w, progHay(p))).length;
   let list = progMatch(f);
@@ -48,19 +58,38 @@ function aimPick(c){
   if (schIn.length) list = list.filter(p => schIn.some(w => fzHit(w, nameHay(p))));
   // 明说不要的。艺术里的某一类（音乐、表演……）整类去掉；写成词的：正好是某一类艺术方向的叫法（「音乐」「动漫」）也按整类去掉，
   // 像学校名字的（带「大学」「学院」……）只对校名，其余只对学部学科名和方向（不对校名——「不要建筑」不该把「某某建筑大学」的别的专业去掉）；一个字的词不用（太容易误伤）
-  const artNo = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)), notSch = [], notDir = [];
-  arr(c.not_words).forEach(w => { const k = artCatOfWord(w); if (k && ART_CATS.some(a => a[0] === k)) { if (!artNo.includes(k)) artNo.push(k); } else if (fz(w).length >= 2) (/大学|大學|学院|學院|学園|学园|学校|短大/.test(w) ? notSch : notDir).push(fz(w)); });
-  if (artNo.length) list = list.filter(p => !(isArt(p) && artCats(p).some(k => artNo.includes(k))));
+  const artNo = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)), notSch = [], notDir = [], notSub = [];
+  // 不要的词（有没有指定细分专业都一样）：细分方向（含同义的叫法）按标签去掉；整个大类的说法才按大类去掉；更窄的词（油画、陶艺……）按学科名、方向去掉（任务56、58）
+  arr(c.not_words).forEach(w => { const sw = artSubOfWord(w); if (sw) { notSub.push(sw); return; } const k = artCatOfLabel(w); if (k && ART_CATS.some(a => a[0] === k) && (ART_CAT_WORDS.some(x => fz(x) === fz(w)) || ART_CATS.some(a => fz(a[1]) === fz(w)))) { if (!artNo.includes(k)) artNo.push(k); } else if (fz(w).length >= 2) (/大学|大學|学院|學院|学園|学园|学校|短大/.test(w) ? notSch : notDir).push(...artNarrowWords(w).map(fz).filter(x => x.length >= 2)); });
+  if (artNo.length) list = list.filter(p => mine(p) || !(isArt(p) && artCats(p).some(k => artNo.includes(k))));
+  if (notSub.length) list = list.filter(p => mine(p) || !subOf(p).some(x => notSub.includes(x)));
   const dirHay = p => p._xh || (p._xh = fz([p.faculty, p.dept, p.field].join(' ')));
   if (notSch.length) list = list.filter(p => !notSch.some(w => nameHay(p).includes(w)));
   if (notDir.length) list = list.filter(p => !notDir.some(w => dirHay(p).includes(w)));
-  if (kws.length && !f.art) list = list.filter(p => kwHit(p) > 0);   // 没分出大类的时候，方向的词当成必须沾一个；分了大类的只拿来排前后
+  if (kws.length && !f.art && !majors.length) list = list.filter(p => kwHit(p) > 0);   // 没分出大类的时候，方向的词当成必须沾一个；分了大类的只拿来排前后
+  let tierOf = null, wideOk = false;
+  if (majors.length) {
+    const cats = new Set(majors.flatMap(artSubCats)), deptHay = p => p._dh || (p._dh = fz(p.dept || p.faculty || ''));
+    wideOk = cats.size > 0;
+    const tierOne = p => { const sub = subOf(p);
+      if (sub.length) { if (sub.some(x => majors.includes(x))) return 1; if (sub.some(x => near.includes(x))) return 2; }
+      else if (isArt(p) && mWords.some(w => deptHay(p).includes(fz(w)))) return 1;
+      if (opt.wide && wideOk && isArt(p) && artCats(p).some(k => cats.has(k)) && pfVals(p, 'field').some(artTok)) return 3;
+      return 0; };
+    tierOf = new Map(); list = list.filter(p => { const v = tierOne(p); if (v) tierOf.set(p.id, v); return v > 0; });
+  }
   const total = list.length, live = list.filter(p => aimDue(p, f.visa, it));
-  live.sort((a, b) => (kwHit(b) - kwHit(a)) || aimDue(a, f.visa, it).localeCompare(aimDue(b, f.visa, it)) || progCmpAll(a, b));
-  return {f, total, dead: total - live.length, live, yearMiss: c.year && !yr ? String(c.year) : '', schMiss, schIn};
+  live.sort((a, b) => (tierOf ? tierOf.get(a.id) - tierOf.get(b.id) : 0) || (kwHit(b) - kwHit(a)) || aimDue(a, f.visa, it).localeCompare(aimDue(b, f.visa, it)) || progCmpAll(a, b));
+  const tierN = tierOf ? [1, 2, 3].map(t => live.filter(p => tierOf.get(p.id) === t).length) : null;
+  return {f, total, dead: total - live.length, live, yearMiss: c.year && !yr ? String(c.year) : '', schMiss, schIn, tierOf, tierN, majors, near, wideOk};
 }
 // 从排好的一串里拿前 n 个：每所学校先最多拿 AIM_PER 个（不让专业多的两三所学校把名额占满），不够再按原来的先后补。
 // cnt＝各学校已经拿了几个（「够条件」「说不准」两批接着数，同一所学校不会两批各占 4 个）
+function aimSpreadT(groups, n, tier){   // groups：先后几组（够条件的、说不准的）；tier：专业编号 → 第几层（没分层就当一层）
+  const cnt = new Map(), lv = tier ? [1, 2, 3] : [0], out = [];
+  lv.forEach(t => groups.forEach(g => { out.push(...aimSpread(g.filter(p => !tier || tier[p.id] === t), n - out.length, cnt)); }));
+  return out.slice(0, n);
+}
 function aimSpread(list, n, cnt = new Map()){
   const first = [], rest = [];
   list.forEach(p => { const k = cnt.get(p.school) || 0; cnt.set(p.school, k + 1); (k < AIM_PER ? first : rest).push(p); });
@@ -77,37 +106,39 @@ async function aimRun(text, reuse, opt = {}){
   if (text.length > 3000) { toast(`这段话太长了（${text.length} 字，最多 3000 字）。请删掉和报考无关的内容再找`, true, 7000); return; }
   const keep = reuse && AIM.cond && AIM.text === text ? AIM.cond : null;
   const loose = !!keep && (!!opt.loose || AIM.loose);   // 这一次查找里点过「不限这所学校」：一直算数，到重新写一段话为止
+  const wide = !!keep && (!!opt.wide || AIM.wide);   // 点过「也看看同一大类的其他方向」：同上
   // 细看那一步没成、再试：候选和粗看的结果都还在，不重做——前提是院校库还是那一版、还是同一天（不然重新挑）
-  const kept = keep && !opt.loose && AIM.cand.length && AIM.candAt === aimAt() ? {cand: AIM.cand, candAt: AIM.candAt, total: AIM.total, dead: AIM.dead, yearMiss: AIM.yearMiss, schMiss: AIM.schMiss, schIn: AIM.schIn, scr: AIM.scr} : null;
-  Object.assign(AIM, {text, on: true, busy: keep ? (kept ? 'judge' : 'pick') : 'parse', err: '', failAt: '', cond: keep, cand: [], candAt: '', loose, total: 0, dead: 0, yearMiss: '', schMiss: [], schIn: [], stop: '', scr: null, skipped: 0, res: null, tab: '', more: ''}, kept || {});
+  const kept = keep && !opt.loose && !opt.wide && AIM.cand.length && AIM.candAt === aimAt() ? {cand: AIM.cand, candAt: AIM.candAt, total: AIM.total, dead: AIM.dead, yearMiss: AIM.yearMiss, schMiss: AIM.schMiss, schIn: AIM.schIn, scr: AIM.scr, tier: AIM.tier, tierN: AIM.tierN, wideOk: AIM.wideOk} : null;
+  Object.assign(AIM, {text, on: true, busy: keep ? (kept ? 'judge' : 'pick') : 'parse', err: '', failAt: '', cond: keep, cand: [], candAt: '', loose, wide, tier: null, tierN: null, wideOk: false, total: 0, dead: 0, yearMiss: '', schMiss: [], schIn: [], stop: '', scr: null, skipped: 0, res: null, tab: '', more: ''}, kept || {});
   render(); window.scrollTo(0, 0);
   try {
     if (!PROG) await progLoad();
     if (!keep) { AIM.failAt = 'parse'; const a = await aimCall({kind: 'match_parse', text}); AIM.cond = a.cond || {}; }
     if (!kept) {
-      const at = aimAt(), pick = aimPick(AIM.cond);
-      Object.assign(AIM, {total: pick.live.length, dead: pick.dead, yearMiss: pick.yearMiss, schMiss: pick.schMiss, schIn: pick.schIn});
+      const at = aimAt(), pick = aimPick(AIM.cond, {wide: AIM.wide});
+      Object.assign(AIM, {total: pick.live.length, dead: pick.dead, yearMiss: pick.yearMiss, schMiss: pick.schMiss, schIn: pick.schIn,
+        tier: pick.tierOf ? Object.fromEntries(pick.tierOf) : null, tierN: pick.tierN, wideOk: pick.wideOk});
       // 点名的学校一所都没找到：先停下说清楚，不自己扩大到整个院校库去找（那样既花次数、又答非所问）；要接着找，点「不限这所学校」
       if (pick.schMiss.length && !pick.schIn.length && !loose) { AIM.stop = 'miss'; AIM.busy = ''; AIM.failAt = ''; if (S.page === 'schools') render(); return; }
       let cand = pick.live.slice(0, AIM_MAX);
       if (pick.live.length > AIM_MAX) {   // 候选多：先让 AI 粗看全部候选的硬性要求，把看起来够条件的、说不准的排到前面，再细看
         const pool = pick.live.slice(0, AIM_SCREEN);
-        AIM.busy = 'screen'; AIM.failAt = 'parse'; AIM.scr = {n: pool.length, over: pick.live.length - pool.length}; if (S.page === 'schools') render();
+        AIM.busy = 'screen'; AIM.failAt = 'screen'; AIM.scr = {n: pool.length, over: pick.live.length - pool.length}; if (S.page === 'schools') render();
         try {
           const s = await aimCall({kind: 'match_screen', cond: AIM.cond, ids: pool.map(p => p.id)});
           // 只有小程序明确说「明显不够」（带着卡在哪一条）的才放到后面；其余没提到的一律算「说不准」，不丢
           const good = new Set(s.good), why = new Map((s.no || []).filter(x => x && x.id && !good.has(x.id)).map(x => [x.id, String(x.why || '')]));
           const g = pool.filter(p => good.has(p.id)), out = pool.filter(p => !good.has(p.id) && why.has(p.id)), m = pool.filter(p => !good.has(p.id) && !why.has(p.id)), drop = new Map();
           Object.assign(AIM.scr, {good: g.length, maybe: m.length, no: out.length, unseen: +s.skipped || 0});
-          const cnt = new Map(); cand = aimSpread(g, AIM_MAX, cnt); cand = cand.concat(aimSpread(m, AIM_MAX - cand.length, cnt));
-          if (!cand.length) { cand = aimSpread(pool, AIM_MAX); AIM.scr.none = true; }   // 粗看下来一个够条件的都没有：还是细看前 40 个，看看是卡在哪一条
+          cand = aimSpreadT([g, m], AIM_MAX, AIM.tier);   // 对口的先拿；同一层里够条件的在前
+          if (!cand.length) { cand = aimSpreadT([pool], AIM_MAX, AIM.tier); AIM.scr.none = true; }   // 粗看下来一个够条件的都没有：还是细看前 40 个，看看是卡在哪一条
           // 「明显不够」里最后真的没去细看的那些：按学校合成一行（几个专业、卡在哪几条），结果页最下面可以点开看
           const sent = new Set(cand.map(p => p.id));
           out.filter(p => !sent.has(p.id)).forEach(p => { const d = drop.get(p.school) || {school: p.school, whys: [], n: 0}; d.n++; if (!d.whys.includes(why.get(p.id))) d.whys.push(why.get(p.id)); drop.set(p.school, d); });
           AIM.scr.drop = [...drop.values()]; AIM.scr.dropN = AIM.scr.drop.reduce((a, d) => a + d.n, 0);
         } catch (e) {
           if (e && (e.status === 403 || (e.status === 429 && /整个系统/.test(e.message || '')))) throw e;   // 没有权限、整个系统今天的次数用完了：后面的细看也做不了，直接停
-          AIM.scr.fail = (e && e.message) || '没连上'; cand = aimSpread(pool, AIM_MAX);   // 别的原因粗看没成：不停下，照原来的办法细看排在前面的 40 个，结果页上写明
+          AIM.scr.fail = (e && e.message) || '没连上'; cand = aimSpreadT([pool], AIM_MAX, AIM.tier);   // 别的原因粗看没成：不停下，照原来的办法细看排在前面的 40 个，结果页上写明
         }
       }
       AIM.cand = cand; AIM.candAt = at;
@@ -138,7 +169,10 @@ function aimBox(){
 /* ───────── 结果页 ───────── */
 function aimChips(c){
   const visa = Object.fromEntries(VISA_SIT), arr = v => (Array.isArray(v) ? v : []).filter(Boolean), out = [], add = (l, v, q) => out.push(`<span class="aim-chip${q ? ' q' : ''}">${l}：<b>${esc(v)}</b></span>`);
-  if (c.track) add('文理艺', c.track + (c.track === '艺术' && c.art ? ' · ' + artLabel(c.art) : ''));
+  if (arr(c.majors).length) add('要学的专业', arr(c.majors).join('、'));
+  if (arr(c.near).length) add('相近的也可以', arr(c.near).join('、'));
+  if (arr(c.major_words).length) add('拿去对专业名字的词', arr(c.major_words).join('、'));
+  if (c.track) add('文理艺', c.track + (c.track === '艺术' && c.art && !arr(c.majors).length ? ' · ' + artLabel(c.art) : ''));
   if (arr(c.keywords).length) add('方向的词', arr(c.keywords).join('、'));
   const notWant = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)).map(artLabel).concat(arr(c.not_words));
   if (notWant.length) add('不要的', notWant.join('、'));
@@ -182,7 +216,7 @@ function aimView(){
   else if (AIM.busy === 'judge') body += `<div class="aim-wait">${sc ? '③' : '②'} ${sc && !sc.fail && !sc.none ? `粗看下来，看起来够条件的 ${sc.good} 个、说不准的 ${sc.maybe} 个。AI 正在细看其中 ${AIM.cand.length} 个专业的全部要求和轮次` : `院校库里挑出 ${AIM.cand.length} 个候选专业，AI 正在对着每个专业的要求看`}……（要等一会儿，候选多的时候可能一两分钟，请不要关掉这一页）</div>`;
   else if (AIM.err) body += `<div class="aim-wait aim-err">没找成：${esc(AIM.err)}　<button type="button" class="ps-link" data-act="aim-again">再试一次</button></div>`;
   else if (c && AIM.stop === 'miss') body += '';
-  else if (c && !AIM.cand.length) body += `<div class="aim-wait">按上面这些条件，在院校库现有的资料里没有挑出候选${AIM.dead ? `（条件对得上的有 ${AIM.dead} 个，但这位学生能考的轮次都已经截止、或者还没填轮次）` : ''}${(AIM.schIn || []).length ? `（点名的 ${esc(AIM.schIn.join('、'))} 院校库里有，但和上面别的条件对不上，或者轮次都截止了）` : ''}。这不等于没有学校可报——可能是院校库还没录、或者条件理解得太窄。可以在下面补一句放宽一点，或者回搜索首页自己筛。</div>`;
+  else if (c && !AIM.cand.length) body += aimTierSum() + `<div class="aim-wait">按上面这些条件，在院校库现有的资料里没有挑出候选${AIM.dead ? `（条件对得上的有 ${AIM.dead} 个，但这位学生能考的轮次都已经截止、或者还没填轮次）` : ''}${(AIM.schIn || []).length ? `（点名的 ${esc(AIM.schIn.join('、'))} 院校库里有，但和上面别的条件对不上，或者轮次都截止了）` : ''}。这不等于没有学校可报——可能是院校库还没录、或者条件理解得太窄。可以在下面补一句放宽一点，或者回搜索首页自己筛。</div>`;
   else if (AIM.res) {
     const how = !sc ? (AIM.total > AIM.cand.length ? `，这次先看了其中 ${AIM.cand.length} 个` : '')
       : sc.fail ? `。粗看那一步这次没成（${esc(sc.fail)}），所以只细看了排在前面的 ${AIM.cand.length} 个（每所学校先看 ${AIM_PER} 个专业，出愿截止近的在前）——够条件的学校可能没排进来，可以再找一次`
@@ -196,19 +230,38 @@ function aimView(){
     body += `<div class="aim-sum">院校库里条件对得上、而且还有轮次没截止的专业有 <b>${AIM.total}</b> 个${how}。${sc ? '细看的结果' : 'AI 对着每个专业的要求看了一遍'}${AIM.skipped ? `（有 ${AIM.skipped} 个资料太长没来得及看，放在「要确认」里）` : ''}：</div>
       ${AIM.yearMiss ? `<div class="aim-warn">院校库里没有 ${esc(AIM.yearMiss)} 年度的资料，下面是库里现有年度的，只能参考——所以都放在「要确认」里，每一条的理由里写着是哪个年度。</div>` : ''}
       <div class="aim-tabs">${['ok', 'ask', 'no'].map(v => `<button type="button" class="aim-tab ${AIM.tab === v ? 'on' : ''}" data-act="aim-tab" data-v="${v}">${AIM_V[v][0]}<span class="n">${n(v)}</span></button>`).join('')}</div>
-      <div id="aim-list">${res.filter(r => r.verdict === AIM.tab).map(aimItem).join('') || '<div class="aim-wait">这一类没有。</div>'}</div>${drop}`;
+      ${aimTierSum()}
+      <div id="aim-list">${aimTierList(res.filter(r => r.verdict === AIM.tab)) || '<div class="aim-wait">这一类没有。</div>'}</div>${drop}`;
   }
   if (!AIM.busy && c) body += `<div class="aim-more"><input type="text" id="aim-more" value="${esc(AIM.more)}" placeholder="再补充一句，比如：只看东京的 / 下次 EJU 能考到 300 的话呢？" aria-label="再补充一句"><button type="button" class="btn pri sm" data-act="aim-more">再找一次</button></div>`;
   body += '<div class="aim-foot">这是 AI 做的初筛，可能有看错的地方：学校和日期来自院校库，理由是 AI 对着院校库里写的要求判断的，引的原文核对过确实出自那个专业。报名前请点开看全部资料，并以学校的募集要项为准。</div>';
   return back + `<div class="aim-wrap">${body}</div>`;
 }
 
+// 第三版：按「对口 / 相近 / 同一大类」分块列出来（没分层的照旧一列）
+function aimTierName(t){
+  const c = AIM.cond || {}, a = v => (Array.isArray(v) ? v : []).filter(Boolean).join('、');
+  return t === 1 ? `对口（${esc(a(c.majors))}）` : t === 2 ? `相近（${esc(a(c.near))}）` : '同一大类的其他方向（放宽找的，专业不一定对口）';
+}
+function aimTierList(list){
+  if (!AIM.tier) return list.map(aimItem).join('');
+  return [1, 2, 3].map(t => { const g = list.filter(r => (AIM.tier[r.id] || 3) === t);
+    return g.length ? `<div class="aim-tier"><b>${aimTierName(t)}</b><span class="n">${g.length} 个</span></div>${g.map(aimItem).join('')}` : ''; }).join('');
+}
+function aimTierSum(){   // 有细分专业时：写明对口、相近各有几个；还没放宽的，给一个「也看看同一大类的其他方向」
+  if (!AIM.tier || !AIM.tierN) return '';
+  const [a, b, w] = AIM.tierN, c = AIM.cond || {};
+  const btn = AIM.wide || !AIM.wideOk ? '' : `　<button type="button" class="ps-link" data-act="aim-wide">也看看同一大类的其他方向 ›</button>`;
+  return `<div class="aim-tiersum">按细分专业找：对口的 <b>${a}</b> 个${(c.near || []).length ? `、相近的 <b>${b}</b> 个` : ''}${AIM.wide ? `、同一大类的其他方向 <b>${w}</b> 个` : ''}（都是还有轮次没截止的）。${btn}</div>`;
+}
+
 /* ───────── 按钮 ───────── */
 document.addEventListener('click', async e => {
   const a = e.target.closest && e.target.closest('[data-act]'); if (!a) return; const k = a.dataset.act;
   if (k === 'aim-go') { const t = document.getElementById('aim-text'); AIM.draft = t ? t.value : AIM.draft; aimRun(AIM.draft); }
-  if (k === 'aim-again') aimRun(AIM.text, AIM.failAt === 'judge');   // 细看那一步没成：条件已经有了，只重做细看
-  if (k === 'aim-loose') aimRun(AIM.text, true, {loose: true});   // 点名的学校没找到：条件不重新理解，不按学校筛，接着找
+  if (k === 'aim-again') aimRun(AIM.text, AIM.failAt === 'judge' || AIM.failAt === 'screen');   // 细看、粗看没成：条件已经有了，不重新理解（粗看没成的重新挑候选再粗看）   // 细看那一步没成：条件已经有了，只重做细看
+  if (k === 'aim-loose') aimRun(AIM.text, true, {loose: true});
+  if (k === 'aim-wide') aimRun(AIM.text, true, {wide: true});   // 条件不重新理解，挑候选时把同一大类的其他艺术专业也算上   // 点名的学校没找到：条件不重新理解，不按学校筛，接着找
   if (k === 'aim-more') { const m = String((document.getElementById('aim-more') || {}).value || '').trim(); if (!m) { toast('先写一句要补充的', true); return; } AIM.draft = AIM.text + '\n补充：' + m; aimRun(AIM.draft); }
   if (k === 'aim-back') { if (AIM.busy) { toast('AI 还在找，等它找完再回去', true); return; } AIM.on = false; render(); window.scrollTo(0, 0); }
   if (k === 'aim-tab') { AIM.tab = a.dataset.v; render(); }
