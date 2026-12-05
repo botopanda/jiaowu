@@ -35,16 +35,36 @@ function aimDue(p, visa, intake){   // intake＝学生要的入学时期：明�
 //   有细分专业时不再按艺术大类挑（大类太粗：「影像电影」115 个专业里写真只有 7 个），而是：
 //   对口＝「方向」里有要学的细分专业，或者学部学科名里有搜索词；相近＝「方向」里有相近的；
 //   opt.wide（结果页上点「也看看同一大类的其他方向」）：再加上同一大类里的其他艺术专业。都不沾的不要
+// 2026-12-06：文科、理科的专业也标了细分方向（法学、经营学、机械、看护……）：要学的专业也可以是这些，对口、相近一样按「方向」认；
+//   放宽时的「同一大类」＝文理的 8 大类（经济学 → 社会科学）
 const AIM_TIER = {1: '对口', 2: '相近', 3: '同一大类的其他方向'};
+// 没标细分方向的专业按名字对的词：指定了想教哪一科时，那一科本身（数学）和「学校教育」都不拿去对——名字里有「数学」不等于培养数学老师，
+//   名字里有「学校教育」也不知道教哪一科；要靠「数学教育」这种两样都说了的词（任务64 中、任务65 中、任务66 中）
+const dirHayOf = p => p._xh || (p._xh = fz([p.faculty, p.dept, p.field].join(' ')));   // 学部、学科名和方向（「不要」按名字去掉时对它）
+const AIM_WIDE = ['デザイン', 'メディア', '芸術', 'アート', 'art', 'design', 'media', '设计', '設計', '艺术', '藝術', '媒体', '情報', '信息', '映像', '影像'].map(fz);
+const aimWordsOk = ws => [...new Set(ws)].filter(w => fz(w).length >= 2 && !AIM_WIDE.includes(fz(w)));
+// 名字看起来是培养老师的（教育、教員、師範、養成……）：指定了想教哪一科时，名字里还得有那一科，才算对口（「教員養成・国語専修」不算数学老师的对口）（任务67 高 1）
+const AIM_TEACH_RE = /教育|教員|教员|教職|教职|師範|师范|養成|养成/;
+const AIM_TEACH_NO = /教員|教员|教職|教职|師範|师范|学校教育/;   // 「不要师范」时、没标细分方向的按名字去掉的（比上面窄：「教育学科」「人間教育」、单独的「養成」都不算）
+const aimNameWords = (ws, teach) => teach.length ? ws.filter(w => fz(w) !== fz('学校教育') && !teach.some(t => fz(t) === fz(w)) && !AIM_TEACH_RE.test(w)) : ws;
+const AIM_WL_ALIAS = Object.fromEntries([['师范', '学校教育'], ['師範', '学校教育'], ['教员养成', '学校教育'], ['教員養成', '学校教育'], ['教师培养', '学校教育']].map(([a, b]) => [fz(a), b]));   // 「不要师范」＝不要学校教育
+// 要学的专业写成一句：想当老师、说了教哪一科的，写成「学校教育（想教：数学）」
+const aimMajTxt = (c, k = 'majors') => { const a = v => (Array.isArray(v) ? v : []).map(String).filter(Boolean), t = a(c.teach), add = k === 'majors' && t.length && !a(c.majors).includes('学校教育') && !a(c.near).includes('学校教育');
+  return [...a(c[k]), ...(add ? ['学校教育'] : [])].map(m => m === '学校教育' && t.length ? `学校教育（想教：${t.join('、')}）` : m).join('、'); };
 function aimPick(c, opt = {}){
   const years = pfOpts('year').map(String), yr = c.year && years.includes(String(c.year)) ? String(c.year) : '';   // 院校库里没有这个年度的资料：不按年度卡（不然一个都出不来），结果页上会写明
   const arr = v => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean);
-  const majors = arr(c.majors).filter(x => ART_SUBS.includes(x)), near = arr(c.near).filter(x => ART_SUBS.includes(x) && !majors.includes(x));
-  const WIDE = ['デザイン', 'メディア', '芸術', 'アート', 'art', 'design', 'media', '设计', '設計', '艺术', '藝術', '媒体', '情報', '信息', '映像', '影像'].map(fz);
-  const mWords = [...new Set(arr(c.major_words).concat(majors))].filter(w => fz(w).length >= 2 && !WIDE.includes(fz(w)));   // 宽泛的词统一写法以后再挡（任务54 高 2）
+  const majors = arr(c.majors).filter(x => MAJOR_SUBS.includes(x)), near = arr(c.near).filter(x => MAJOR_SUBS.includes(x) && !majors.includes(x));
+  const mWords = aimWordsOk(arr(c.major_words).concat(majors));   // 宽泛的词统一写法以后再挡（任务54 高 2）
   // 有细分专业时：不按艺术大类筛；考的是艺术的也不先按「艺术」卡（明说要学 / 可以接受的方向，考文科的也该进来；对不对口看细分方向，能不能考留给细看）
   const f = {track: majors.length && c.track === '艺术' ? '' : c.track || '', art: c.track === '艺术' && !majors.length ? (c.art || '') : '', level: c.level || '', year: yr, visa: c.visa || '', school_type: c.school_type || ''};
-  const subOf = p => pfVals(p, 'field').filter(x => ART_SUBS.includes(x)), mine = p => majors.length > 0 && subOf(p).some(x => majors.includes(x));
+  // 想当某一科老师：小程序另外写出「想教哪一科」（teach，2026-12-06）。这时「学校教育」要和那一科一起标了才算对口——只标学校教育的（教别的科）、只标数学的（不培养老师）都不算；
+  //   别的要学的专业照旧标了任一个就算（「师范或心理学都想报」两边都要）（任务63 高 1、任务64 高 1）
+  const teach = arr(c.teach).filter(x => WL_SUBS.includes(x)).slice(0, 3);
+  if (teach.length && !majors.includes('学校教育') && !near.includes('学校教育')) majors.push('学校教育');   // 写了想教哪一科、两边都漏了学校教育：补进要学的；「也考虑当老师」（学校教育在相近里）就留在相近（任务65 高 2）
+  const hitIn = (ws, sub) => ws.some(m => sub.includes(m) && (m !== '学校教育' || !teach.length || sub.some(x => teach.includes(x)))), hitMaj = sub => hitIn(majors, sub);
+  const subOf = p => pfVals(p, 'field').filter(x => MAJOR_SUBS.includes(x)), mine = p => majors.length > 0 && hitMaj(subOf(p));
+  const mineArt = p => isArt(p) && subOf(p).some(x => majors.includes(x) && ART_SUBS.includes(x));   // 艺术专业、命中的又是艺术的要学专业（写真、空间设计……）才豁免；信息技术、媒体传播、建筑两边都有，不是艺术专业的不豁免（任务66 高）
   const regs = arr(c.regions), kws = arr(c.keywords), schs = arr(c.schools), it = c.intake || '';
   const kwHit = p => kws.filter(w => fzHit(w, progHay(p))).length;
   let list = progMatch(f);
@@ -58,23 +78,31 @@ function aimPick(c, opt = {}){
   if (schIn.length) list = list.filter(p => schIn.some(w => fzHit(w, nameHay(p))));
   // 明说不要的。艺术里的某一类（音乐、表演……）整类去掉；写成词的：正好是某一类艺术方向的叫法（「音乐」「动漫」）也按整类去掉，
   // 像学校名字的（带「大学」「学院」……）只对校名，其余只对学部学科名和方向（不对校名——「不要建筑」不该把「某某建筑大学」的别的专业去掉）；一个字的词不用（太容易误伤）
-  const artNo = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)), notSch = [], notDir = [], notSub = [];
+  const artNo = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)), notSch = [], notDir = [], notSub = [], notWl = [], notWlName = []; let notTeach = false;
   // 不要的词（有没有指定细分专业都一样）：细分方向（含同义的叫法）按标签去掉；整个大类的说法才按大类去掉；更窄的词（油画、陶艺……）按学科名、方向去掉（任务56、58）
-  arr(c.not_words).forEach(w => { const sw = artSubOfWord(w); if (sw) { notSub.push(sw); return; } const k = artCatOfLabel(w); if (k && ART_CATS.some(a => a[0] === k) && (ART_CAT_WORDS.some(x => fz(x) === fz(w)) || ART_CATS.some(a => fz(a[1]) === fz(w)))) { if (!artNo.includes(k)) artNo.push(k); } else if (fz(w).length >= 2) (/大学|大學|学院|學院|学園|学园|学校|短大/.test(w) ? notSch : notDir).push(...artNarrowWords(w).map(fz).filter(x => x.length >= 2)); });
+  // 文理的细分方向（学校教育、经济学……；师范＝学校教育）：标了它的专业一律去掉，要学的专业也沾了它的也去掉（「想学数学、不要师范」不要数学教育専修）；
+  //   要先认出来，不然「学校教育」带「学校」两个字会被当成校名（任务64 高 2）
+  arr(c.not_words).forEach(w => { const ww = AIM_WL_ALIAS[fz(w)] || w; if (WL_SUBS.includes(ww) && !ART_SUBS.includes(ww)) { notWl.push(ww); if (ww === '学校教育') notTeach = true; if (fz(w).length >= 2) notWlName.push(...artNarrowWords(w).map(fz).filter(x => x.length >= 2)); return; }
+    const sw = artSubOfWord(w); if (sw) { notSub.push(sw); return; } const k = artCatOfLabel(w); if (k && ART_CATS.some(a => a[0] === k) && (ART_CAT_WORDS.some(x => fz(x) === fz(w)) || ART_CATS.some(a => fz(a[1]) === fz(w)))) { if (!artNo.includes(k)) artNo.push(k); } else if (fz(w).length >= 2) (/大学|大學|学院|學院|学園|学园|学校|短大/.test(w) ? notSch : notDir).push(...artNarrowWords(w).map(fz).filter(x => x.length >= 2)); });
   if (artNo.length) list = list.filter(p => mine(p) || !(isArt(p) && artCats(p).some(k => artNo.includes(k))));
-  if (notSub.length) list = list.filter(p => mine(p) || !subOf(p).some(x => notSub.includes(x)));
-  const dirHay = p => p._xh || (p._xh = fz([p.faculty, p.dept, p.field].join(' ')));
+  if (notSub.length) list = list.filter(p => mineArt(p) || !subOf(p).some(x => notSub.includes(x)));   // 「想学写真、不要电影」：标了写真、电影的照旧留着；文理的要学专业不这样豁免（任务65 高 1）
+  // 标了细分方向的只看标签（「教育支援専門職養成課程」标了心理学的不算师范）；没标的（方向还是旧写法）才按名字：词本身、师范的说法（任务67 高 2、任务68 高）
+  if (notWl.length) list = list.filter(p => { const sub = subOf(p); return sub.length ? !sub.some(x => notWl.includes(x)) : !notWlName.some(w => dirHayOf(p).includes(w)) && !(notTeach && AIM_TEACH_NO.test((p.faculty || '') + ' ' + (p.dept || ''))); });
+  const dirHay = dirHayOf;
   if (notSch.length) list = list.filter(p => !notSch.some(w => nameHay(p).includes(w)));
   if (notDir.length) list = list.filter(p => !notDir.some(w => dirHay(p).includes(w)));
   if (kws.length && !f.art && !majors.length) list = list.filter(p => kwHit(p) > 0);   // 没分出大类的时候，方向的词当成必须沾一个；分了大类的只拿来排前后
   let tierOf = null, wideOk = false;
   if (majors.length) {
-    const cats = new Set(majors.flatMap(artSubCats)), deptHay = p => p._dh || (p._dh = fz(p.dept || p.faculty || ''));
-    wideOk = cats.size > 0;
+    const cats = new Set(majors.flatMap(artSubCats)), wcats = new Set(majors.flatMap(wlCatsOfWord)), deptHay = p => p._dh || (p._dh = fz(p.dept || p.faculty || ''));
+    const wlM = majors.some(x => WL_SUBS.includes(x)), nWords = aimNameWords(mWords, teach);   // 没标细分方向的按名字对：想教的那一科本身（数学）不拿去对——名字里有「数学」不等于培养数学老师（任务64 中、任务65 中）   // 要学的里有文理的方向：没标细分方向的专业按名字对的时候，不只看艺术专业
+    wideOk = cats.size > 0 || wcats.size > 0;
     const tierOne = p => { const sub = subOf(p);
-      if (sub.length) { if (sub.some(x => majors.includes(x))) return 1; if (sub.some(x => near.includes(x))) return 2; }
-      else if (isArt(p) && mWords.some(w => deptHay(p).includes(fz(w)))) return 1;
-      if (opt.wide && wideOk && isArt(p) && artCats(p).some(k => cats.has(k)) && pfVals(p, 'field').some(artTok)) return 3;
+      if (sub.length) { if (hitMaj(sub)) return 1; if (hitIn(near, sub)) return 2; }
+      else if (wlM || isArt(p)) {   // 没标细分方向的按名字对
+        if (teach.length && AIM_TEACH_RE.test(p.dept || p.faculty || '') && teach.some(t => deptHay(p).includes(fz(t)))) { if (majors.includes('学校教育')) return 1; if (near.includes('学校教育')) return 2; }   // 像培养老师的、名字里有想教的那一科：学校教育在哪一层就算哪一层
+        if (nWords.some(w => deptHay(p).includes(fz(w)))) return 1; }   // 其他的按名字对（想教的那一科本身、学校教育不拿去对，见 aimNameWords）
+      if (opt.wide && wideOk && ((isArt(p) && artCats(p).some(k => cats.has(k)) && pfVals(p, 'field').some(artTok)) || wlCats(p).some(k => wcats.has(k)))) return 3;
       return 0; };
     tierOf = new Map(); list = list.filter(p => { const v = tierOne(p); if (v) tierOf.set(p.id, v); return v > 0; });
   }
@@ -169,9 +197,9 @@ function aimBox(){
 /* ───────── 结果页 ───────── */
 function aimChips(c){
   const visa = Object.fromEntries(VISA_SIT), arr = v => (Array.isArray(v) ? v : []).filter(Boolean), out = [], add = (l, v, q) => out.push(`<span class="aim-chip${q ? ' q' : ''}">${l}：<b>${esc(v)}</b></span>`);
-  if (arr(c.majors).length) add('要学的专业', arr(c.majors).join('、'));
-  if (arr(c.near).length) add('相近的也可以', arr(c.near).join('、'));
-  if (arr(c.major_words).length) add('拿去对专业名字的词', arr(c.major_words).join('、'));
+  if (arr(c.majors).length || arr(c.teach).length) add('要学的专业', aimMajTxt(c));
+  if (arr(c.near).length) add('相近的也可以', aimMajTxt(c, 'near'));
+  const nw = aimNameWords(aimWordsOk(arr(c.major_words).map(String)), arr(c.teach)); if (nw.length) add('拿去对专业名字的词', nw.join('、'));   // 只写真的拿去对的（任务66 低）
   if (c.track) add('文理艺', c.track + (c.track === '艺术' && c.art && !arr(c.majors).length ? ' · ' + artLabel(c.art) : ''));
   if (arr(c.keywords).length) add('方向的词', arr(c.keywords).join('、'));
   const notWant = arr(c.art_no).filter(k => ART_CATS.some(a => a[0] === k)).map(artLabel).concat(arr(c.not_words));
@@ -241,7 +269,7 @@ function aimView(){
 // 第三版：按「对口 / 相近 / 同一大类」分块列出来（没分层的照旧一列）
 function aimTierName(t){
   const c = AIM.cond || {}, a = v => (Array.isArray(v) ? v : []).filter(Boolean).join('、');
-  return t === 1 ? `对口（${esc(a(c.majors))}）` : t === 2 ? `相近（${esc(a(c.near))}）` : '同一大类的其他方向（放宽找的，专业不一定对口）';
+  return t === 1 ? `对口（${esc(aimMajTxt(c))}）` : t === 2 ? `相近（${esc(aimMajTxt(c, 'near'))}）` : '同一大类的其他方向（放宽找的，专业不一定对口）';
 }
 function aimTierList(list){
   if (!AIM.tier) return list.map(aimItem).join('');

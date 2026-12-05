@@ -152,6 +152,7 @@ function v2Schools(){
     + `<div class="v2-scbar"><label class="v2-search big">${v2Ic('search')}<input type="search" id="pf-q" placeholder="搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda" value="${esc(PF.q)}" aria-label="搜院校库"></label>
       <div class="v2-sctrk" role="group" aria-label="文理艺">${V2_TRK.map(t => `<button class="v2-chip ${(PF.track || '') === t ? 'on' : ''}" data-act="v2-sc-trk" data-v="${t}">${t || '全部'}<span class="n">${v2Uniq(t ? PROG.filter(p => trkHit(p, t)) : PROG)}</span></button>`).join('')}</div>
       ${PF.track === '艺术' ? `<div class="v2-sctrk v2-scart" role="group" aria-label="艺术再分">${[['', '艺术全部'], ...ART_ALL].map(([k, l]) => { const n = v2Uniq(PROG.filter(p => isArt(p) && (!k || artCats(p).includes(k)))); return n || !k ? `<button class="v2-chip ${(PF.art || '') === k ? 'on' : ''}" data-act="v2-sc-art" data-v="${k}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>` : ''}
+      ${wlTrk(PF.track) ? v2ScWlRow() : ''}
       ${v2ScSubRow()}
       <div class="v2-scsel"><select id="pf-sort" aria-label="排序">${V2_SC_SORT.map(([v, l]) => `<option value="${v}" ${v === (PF.sort || '') ? 'selected' : ''}>排序：${l}</option>`).join('')}</select>${sel('year', '年度')}${sel('level', '类别')}${sel('field', '方向')}${sel('school_type', '学校类型')}${visaSel()}</div></div>
     <div id="pg-list" class="v2-schools">${progList()}</div>`;
@@ -161,12 +162,28 @@ function v2Schools(){
    学校名（默认）：拼音 A→Z，有中文校名用中文校名排；地区：北→南（都道府县顺序）；国公立私立：国立→公立→私立；
    这三种都是一所学校一个块，块里放这所学校的专业。出愿截止近的：不分块，按下一轮出愿截止日从近到远平铺。 */
 // 艺术选了某一大类：下面再一排细分方向（写真、电影……），数字是院校库里标了它的专业数；只有一个能选的就不出这一排（2026-12-05）
+// 文科、理科也一样（2026-12-06）：选了文科 / 理科，下面一排 8 大类（人文、社会科学、工学……，只出这一边有专业的）；选了大类再一排细分方向
+function v2ScWlRow(){
+  if (!PROG) return '';
+  const base = PROG.filter(p => trkHit(p, PF.track));
+  const ch = [['', PF.track + '全部', v2Uniq(base)], ...WL_CATS.map(([k, l]) => [k, l, v2Uniq(base.filter(p => wlCats(p).includes(k)))]).filter(c => c[2] || c[0] === PF.art)];
+  return `<div class="v2-sctrk v2-scart" role="group" aria-label="${PF.track}再分">${ch.map(([k, l, n]) => `<button class="v2-chip ${(PF.art || '') === k ? 'on' : ''}" data-act="v2-sc-art" data-v="${k}">${esc(l)}<span class="n">${n}</span></button>`).join('')}</div>`;
+}
 function v2ScSubRow(){
-  const k = PF.art || (PF.sub ? artSubCats(PF.sub)[0] || 'other' : '');
-  if (PF.track !== '艺术' || !k || !PROG) return '';
-  const n = s => v2Uniq(PROG.filter(p => isArt(p) && pfVals(p, 'field').includes(s)));   // 细分方向的个数：标了它的艺术专业都算（和筛选一样，不再卡大类）
-  const ch = [['', artLabel(k) + '全部', v2Uniq(PROG.filter(p => isArt(p) && artCats(p).includes(k)))], ...artSubsOf(k).map(s => [s, s, n(s)]).filter(c => c[2] || c[0] === PF.sub)];
-  if (PF.sub && !ch.some(c => c[0] === PF.sub)) ch.push([PF.sub, PF.sub, n(PF.sub)]);   // 选着的一定要看得到、点得掉
+  if (!PROG) return '';
+  let ch;
+  if (wlTrk(PF.track)) {
+    const k = isWlKey(PF.art) ? PF.art : PF.sub ? wlCatsOfWord(PF.sub)[0] || '' : ''; if (!k) return '';
+    const base = PROG.filter(p => trkHit(p, PF.track)), n = s => v2Uniq(base.filter(p => pfVals(p, 'field').includes(s)));   // 细分方向的个数：这一边（文科 / 理科）标了它的专业都算
+    ch = [['', wlLabel(k) + '全部', v2Uniq(base.filter(p => wlCats(p).includes(k)))], ...WL_CATS.find(c => c[0] === k)[2].map(s => [s, s, n(s)]).filter(c => c[2] || c[0] === PF.sub)];
+    if (PF.sub && !ch.some(c => c[0] === PF.sub)) ch.push([PF.sub, PF.sub, n(PF.sub)]);
+  } else {
+    const k = PF.art || (PF.sub ? artSubCats(PF.sub)[0] || 'other' : '');
+    if (PF.track !== '艺术' || !k) return '';
+    const n = s => v2Uniq(PROG.filter(p => isArt(p) && pfVals(p, 'field').includes(s)));   // 细分方向的个数：标了它的艺术专业都算（和筛选一样，不再卡大类）
+    ch = [['', artLabel(k) + '全部', v2Uniq(PROG.filter(p => isArt(p) && artCats(p).includes(k)))], ...artSubsOf(k).map(s => [s, s, n(s)]).filter(c => c[2] || c[0] === PF.sub)];
+    if (PF.sub && !ch.some(c => c[0] === PF.sub)) ch.push([PF.sub, PF.sub, n(PF.sub)]);   // 选着的一定要看得到、点得掉
+  }
   return ch.length > 2 || PF.sub ? `<div class="v2-sctrk v2-scart v2-scsub" role="group" aria-label="细分方向">${ch.map(([v, l, n]) => `<button class="v2-chip ${(PF.sub || '') === v ? 'on' : ''}" data-act="v2-sc-sub" data-v="${esc(v)}">${esc(l)}<span class="n">${n}</span></button>`).join('')}</div>` : '';
 }
 const V2_TRK = ['', '文科', '理科', '艺术'];   // 文理艺：大块按考试方式分（「文理皆可」在文科、理科里都算）
