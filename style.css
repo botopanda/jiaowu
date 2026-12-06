@@ -642,6 +642,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .msg-i.unread{box-shadow:inset 3px 0 0 var(--gold);padding-left:10px}
 .msg-old>summary{cursor:pointer;padding:8px 0 4px;border-top:1px solid var(--line-2)}
 .msg-tr b{font-weight:600}
+.msg-x{display:flex;flex-direction:column;gap:6px;padding-left:26px;margin-top:2px}
+@media (max-width:640px){.msg-x{padding-left:4px}}
 .msg-nw{color:var(--gold-text)}
 .msg-entry.has-new{border:1px solid var(--gold);font-weight:700}
 

@@ -116,6 +116,18 @@ function sMsgEntry(){
   return `<button class="msg-entry" data-act="msg-go">${ME().role === 'parent' ? '对孩子的学习有什么想法？写给老师 ›' : '有什么想和老师说的？写在这里 ›'}</button>`;
 }
 
+// 教务看的「任课老师已阅：某某（时间）」那一行（留言现在给任课老师看、或者已经有老师看过的才有）
+function msgTReadLine(m){
+  const tr = Array.isArray(m.t_reads) ? m.t_reads : [], toT = m.to_teacher && !m.hidden_by;
+  return msgV80(m) && (tr.length || toT) ? `<div class="xs msg-tr ${tr.length ? '' : 'muted'}">${tr.length ? `任课老师已阅：${tr.map(x => `<b>${esc(x.name)}</b>（${msgWhen(x.at)}）`).join('、')}` : '任课老师还没点「已阅」'}</div>` : '';
+}
+// 学生档案「按时间看」里的留言下面带的那一块（2026-12-07）：老师已阅、回复、标已读、回复框——在学生自己的页面上就能看全、直接回，不用回「待处理」找
+function msgAdminExtra(m){
+  if (!msgV80(m)) return '';
+  const x = msgTReadLine(m) + msgReplyList(m, 'admin') + (!m.read_at && !msgRO() ? `<div class="row"><button class="btn pri sm" data-act="msg-do" data-v="${m.id}|read">标为已读</button></div>` : '') + msgReplyForm(m);
+  return x ? `<div class="msg-x">${x}</div>` : '';
+}
+
 /* ───────── 教务：「学生留言」页 ───────── */
 function pgMsgs(){
   const list = msgShown(), un = list.filter(m => !m.read_at).length;
@@ -127,7 +139,7 @@ function pgMsgs(){
         ${m.read_at ? `<span class="muted xs" style="margin-left:auto">${esc(m.read_by || '')} 已读</span>` : '<span class="tag seal" style="margin-left:auto">未读</span>'}</div>
       <div class="msg-t">${esc(m.text)}</div>
       ${m.hidden_by ? `<div class="muted xs">${esc(m.hidden_by)} 对任课老师屏蔽了这条</div>` : ''}
-      ${msgV80(m) && (tr.length || toT) ? `<div class="xs msg-tr ${tr.length ? '' : 'muted'}">${tr.length ? `任课老师已阅：${tr.map(x => `<b>${esc(x.name)}</b>（${msgWhen(x.at)}）`).join('、')}` : '任课老师还没点「已阅」'}</div>` : ''}
+      ${msgTReadLine(m)}
       ${msgReplyList(m, 'admin')}
       <div class="row">${m.read_at ? `<button class="btn sm" data-act="msg-do" data-v="${m.id}|unread">标为未读</button>` : `<button class="btn pri sm" data-act="msg-do" data-v="${m.id}|read">标为已读</button>`}
         ${m.to_teacher ? (m.hidden_by ? `<button class="btn sm" data-act="msg-do" data-v="${m.id}|unhide">取消屏蔽（任课老师又能看到）</button>` : `<button class="btn sm" data-act="msg-do" data-v="${m.id}|hide">对任课老师屏蔽</button>`) : ''}
@@ -169,12 +181,12 @@ document.addEventListener('click', async e => {
       await load(); render(); toast(n === ids.length ? `已把 ${n} 条标为已读` : `已把 ${n} 条标为已读，还有 ${ids.length - n} 条没标上，再点一次试试`, n !== ids.length);
     }
     if (k === 'msg-reply') {   // 教务 / 任课老师回复
-      const id = a.dataset.v, el = document.getElementById('msg-r-' + id), txt = String(el ? el.value : MSG_DRAFT[id] || '').trim();
+      const id = a.dataset.v, box = a.closest('.msg-rf'), el = (box && box.querySelector('textarea')) || document.getElementById('msg-r-' + id), txt = String(el ? el.value : MSG_DRAFT[id] || '').trim();   // 取这个按钮自己那个框里的字
       if (!txt) { toast('先写点什么再回复', true); if (el) el.focus(); return; }
       // 先把框清空再发：发成功以后页面重画，写的字不能又被放回框里；没发成功再放回去
       delete MSG_DRAFT[id]; if (el) el.value = '';
       try { await act('msg_reply', {mid: id, txt}, '已回复，对方在自己的页面上看得到'); }
-      catch(err) { MSG_DRAFT[id] = txt; const x = document.getElementById('msg-r-' + id); if (x) x.value = txt; throw err; }
+      catch(err) { MSG_DRAFT[id] = txt; const x = el && el.isConnected ? el : document.getElementById('msg-r-' + id); if (x) x.value = txt; throw err; }
     }
     if (k === 'msg-rdel') {
       if (!confirm('删除这条回复？删掉后对方那边也看不到了，不能恢复。')) return;

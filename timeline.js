@@ -77,7 +77,7 @@ function tlItem(e){
       <div class="tl-b" style="white-space:pre-wrap">${esc(n.text)}</div></div>`; }
   if (e.k === 'note' && e.m){ const m = e.m;
     return `<div class="tl-i">${head('言', `<b>${m.from_role === 'parent' ? '家长' : '学生'}留言</b>`, `${m.read_at ? '<span class="tag mute">已读</span>' : '<span class="tag warn">未读</span>'}${m.hidden_by ? ' <span class="tag mute">已对老师屏蔽</span>' : ''}`)}
-      <div class="tl-b" style="white-space:pre-wrap">${esc(m.text)}</div></div>`; }
+      <div class="tl-b" style="white-space:pre-wrap">${esc(m.text)}</div>${typeof msgAdminExtra === 'function' ? msgAdminExtra(m) : ''}</div>`; }
   if (e.k === 'req'){ const q = e.q, l = e.l, c = course(l.course_id);
     return `<div class="tl-i">${head('假', `<b>${esc(q.type)}申请</b> <span class="muted">${fmtMD(l.date)} ${l.start} 那节 ${esc(c.subject)}</span>`,
       `<span class="tag ${q.status === 'accepted' ? 'ok' : q.status === 'pending' ? 'warn' : 'seal'}">${q.status === 'accepted' ? '已同意' : q.status === 'pending' ? '待处理' : '未同意'}</span>`)}
@@ -129,7 +129,8 @@ function tlText(sid){
       else if (e.k === 'score') out.push(`${d} 成绩：${e.x.metric || ''} ${e.x.score}${e.x.full_score ? '/' + e.x.full_score : ''}（${e.x.kind || ''}）${e.x.note ? ' ' + e.x.note : ''}`);
       else if (e.k === 'fu') out.push(`${d} 跟进（${e.f.type || ''}）：${e.f.task || ''}${e.f.result ? ' → ' + e.f.result : ''}${e.f.next_action ? '；下一步：' + e.f.next_action : ''}`);
       else if (e.k === 'note' && e.n) out.push(`${d} 私下备注：${e.n.text}`);
-      else if (e.k === 'note' && e.m) out.push(`${d} ${e.m.from_role === 'parent' ? '家长' : '学生'}留言：${e.m.text}`);
+      else if (e.k === 'note' && e.m) { out.push(`${d} ${e.m.from_role === 'parent' ? '家长' : '学生'}留言：${e.m.text}`);
+        (Array.isArray(e.m.replies) ? e.m.replies : []).forEach(r => out.push(`  ${typeof msgWhen === 'function' && r.created_at ? msgWhen(r.created_at) + ' ' : ''}${r.role === 'teacher' ? '任课老师' : '教务'}${r.by ? ' ' + r.by : ''} 回复：${r.text}`)); }   // 2026-12-07：回复也带上（带回复的时间：回复可能比留言晚很多天，任务77 低）
       else if (e.k === 'req') out.push(`${d} ${e.q.type}申请（${tlMD(e.l.date)} 那节）：${e.q.reason || ''}`);
     });
   });
