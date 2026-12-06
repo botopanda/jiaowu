@@ -260,6 +260,7 @@ function progStartN(base){
 }
 function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数一起算（打字时只换数字，不用每次都算）
   if (!v2) { PS.track = ''; PS.art = ''; PS.sub = ''; }   // 旧版没有「文理艺」：不留看不见、清不掉的条件
+  else PS.field = '';   // 新版没有「方向」下拉了（2026-12-07：和「文理艺 → 细分方向」重复，去掉）：同样不留看不见的条件
   const base = PROG ? progMatch(PS) : [];   // 上面的条件只筛一遍，三个常用入口在这一批里数
   const x = {n: progStartN(base), lab: psAny() ? '在上面这些条件里，常用的直接点' : '常用的直接点',
     quick: Object.entries(PS_QUICK).map(([k, l]) => `<button type="button" data-act="ps-quick" data-v="${k}"><b>${PROG ? progUniq(base.filter(p => progQuickHit(p, k, PS.visa))) : '&nbsp;'}</b><span>${l}</span></button>`).join('')};
@@ -273,7 +274,7 @@ function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数
   const sub = !v2 ? '' : PS.track === '艺术' ? psSubSel(ART_ALL.map(([k, l]) => [k, l, artSubsOf(k).filter(w => artSubHas(w) || w === PS.sub), artCatHas(k)]))
     : wlTrk(PS.track) ? psSubSel(WL_CATS.map(([k, l, ws]) => { const have = wlHave(PS.track); return [k, l, ws.filter(w => !have || have.has(w) || w === PS.sub)]; })) : '';
   const visa = `<select id="ps-visa" aria-label="学生情况">${VISA_SIT.map(([v, l]) => `<option value="${v}" ${v === (PS.visa || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  x.f = sel('year', '年度') + sel('level', '类别') + sel('field', '方向') + sel('school_type', '学校类型') + trk + sub + visa;
+  x.f = sel('year', '年度') + sel('level', '类别') + (v2 ? '' : sel('field', '方向')) + sel('school_type', '学校类型') + trk + sub + visa;   // 「方向」只有旧版还有（旧版没有文理艺、细分方向）
   x.note = PROG ? `院校库一共 ${progUniq(PROG)} 个专业、${new Set(PROG.map(p => p.school)).size} 所学校。先搜、再看，打开就快。<button type="button" class="ps-link" data-act="ps-all">全部列出来 ›</button>` : '';
   return x;
 }
