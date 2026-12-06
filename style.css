@@ -627,6 +627,23 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .msg-entry{display:block;width:100%;margin-top:12px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--r);background:var(--surface);color:var(--gold-text);font-size:13.5px;text-align:left;cursor:pointer}
 .msg-a{display:flex;flex-direction:column;gap:6px}
 .msg-a.unread{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+/* 2026-12-07：留言的回复、已阅（数据库第 80 步） */
+.msg-rs{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding-left:10px;border-left:2px solid var(--line)}
+.msg-r{display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:8px;background:var(--sunk)}
+.msg-r.new{box-shadow:inset 3px 0 0 var(--gold)}
+.msg-r .row{flex-wrap:wrap}
+.msg-rdel{margin-left:auto;border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0 2px}
+.msg-rdel:hover{color:var(--seal)}
+.msg-rf>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--gold-text);padding:2px 0;list-style:none;display:inline-block}
+.msg-rf>summary::-webkit-details-marker{display:none}
+.msg-rf>summary::after{content:" ›"}
+.msg-rf[open]>summary{margin-bottom:6px}
+.msg-rf textarea{width:100%;min-height:70px;margin-bottom:6px}
+.msg-i.unread{box-shadow:inset 3px 0 0 var(--gold);padding-left:10px}
+.msg-old>summary{cursor:pointer;padding:8px 0 4px;border-top:1px solid var(--line-2)}
+.msg-tr b{font-weight:600}
+.msg-nw{color:var(--gold-text)}
+.msg-entry.has-new{border:1px solid var(--gold);font-weight:700}
 
 /* ══════ 2026-10-19 月历减色：颜色只表示上午 / 下午 / 晚上；「已写反馈」淡灰勾，「待写」橙色小字（不再是实心色块） ══════ */
 .cal .mk.ok,.agenda .mk.ok,.wk-l .mk.ok{background:none;color:var(--muted);padding:0 1px;font-weight:600}

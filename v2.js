@@ -554,8 +554,8 @@ function v2TStudents(t){
       </div></div>`;
   }
   // 2026-11-28：最上面先是「今天的课」（v2TToday，原来那条黄色的「今天要处理的」并进去了）；学生留言收成一行，点开再看
-  const msgN = typeof msgShown === 'function' ? msgShown().slice(0, 20).length : 0;
-  const msgs = msgN && typeof msgTeacherBox === 'function' ? `<details class="v2-msgs v2-fold" ${S.v2fold ? 'open' : ''}><summary><b>学生想和老师说的话 · ${msgN} 条</b><span class="v2-link"></span></summary>${msgTeacherBox()}</details>` : '';
+  const msgN = typeof msgShown === 'function' ? msgShown().length : 0;
+  const msgs = msgN && typeof msgTeacherBox === 'function' ? `<details class="v2-msgs v2-fold" ${S.v2fold ? 'open' : ''}><summary><b>学生想和老师说的话 · ${msgN} 条${typeof msgTUnread === 'function' && msgTUnread() ? ` · <span class="msg-nw">${msgTUnread()} 条还没看</span>` : ''}</b><span class="v2-link"></span></summary>${msgTeacherBox()}</details>` : '';
   return v2Head('我的学生', fmtMD(TODAY)) + v2TToday(t) + msgs
     + v2Tri({id: 'ts', label: '我的学生', items, sel: cur && cur.k, search: '查学生…', chips: [['all', '全部', all.length], ['todo', '有要处理的', all.filter(x => x.i.pl + x.i.g > 0).length]], chip,
       count: `${items.length} 个学生`, empty: sids.length ? '没有要处理的学生' : '还没有分配学生', detail});

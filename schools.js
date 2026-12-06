@@ -267,21 +267,20 @@ function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数
   // 目录还没读回来的时候，下拉框先放固定会有的那几项（类别、学校类型是定好的选项；年度先放眼下这一届），读回来再悄悄换成库里实际有的——打开就是一个能用的页面，没有「正在读」
   const pre = k => { const o = k === 'year' ? [String(+TODAY.slice(0, 4) + (TODAY.slice(5, 7) >= '04' ? 1 : 0))] : ((SF_P.find(f => f.k === k) || {}).o || []).slice(); if (PS[k] && !o.includes(PS[k])) o.unshift(PS[k]); return o; };
   const sel = (k, label) => `<select id="ps-${k}" aria-label="${label}"><option value="">${label}：全部</option>${(PROG ? pfOpts(k) : pre(k)).map(x => `<option ${String(x) === String(PS[k]) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  const tv = PS.track === '艺术' && PS.art ? '艺术·' + PS.art : PS.track;   // 艺术下面再分几类：选「艺术 · 音乐」这种就只看那一类
-  const trk = v2 ? `<select id="ps-track" aria-label="文理艺"><option value="">文理艺：全部</option>${[['文科', '文科'], ['理科', '理科'], ['艺术', '艺术（全部）'], ...ART_ALL.map(([k, l]) => ['艺术·' + k, '　艺术 · ' + l])].map(([v, l]) => `<option value="${v}" ${v === tv ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '';
-  // 选了艺术：再给一个「细分方向」（选了大类就只列这一类的；艺术全部就按大类分组全列）（2026-12-05）
-  const subs = v2 && PS.track === '艺术' ? artSubOpts(PS.art) : null;
-  const sub = subs && subs.length ? `<select id="ps-sub" aria-label="细分方向"><option value="">细分方向：全部</option>${subs.map(([g, ws]) => { const o = ws.map(w => `<option ${w === PS.sub ? 'selected' : ''}>${esc(w)}</option>`).join(''); return g ? `<optgroup label="${esc(g)}">${o}</optgroup>` : o; }).join('')}</select>`
-    : v2 && wlTrk(PS.track) ? psWlSel() : '';
+  // 「文理艺」只分 文科 / 理科 / 艺术；选了哪一个，再给一个「细分方向」：按大类分组，每组第一项是「这一大类（全部）」（艺术 2026-12-05、文理 2026-12-06；
+  //   以前艺术的大类放在「文理艺」里（艺术 · 音乐……），12-06 起和文理一样放进「细分方向」）
+  const trk = v2 ? `<select id="ps-track" aria-label="文理艺"><option value="">文理艺：全部</option>${['文科', '理科', '艺术'].map(v => `<option ${v === PS.track ? 'selected' : ''}>${v}</option>`).join('')}</select>` : '';
+  const sub = !v2 ? '' : PS.track === '艺术' ? psSubSel(ART_ALL.map(([k, l]) => [k, l, artSubsOf(k).filter(w => artSubHas(w) || w === PS.sub), artCatHas(k)]))
+    : wlTrk(PS.track) ? psSubSel(WL_CATS.map(([k, l, ws]) => { const have = wlHave(PS.track); return [k, l, ws.filter(w => !have || have.has(w) || w === PS.sub)]; })) : '';
   const visa = `<select id="ps-visa" aria-label="学生情况">${VISA_SIT.map(([v, l]) => `<option value="${v}" ${v === (PS.visa || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   x.f = sel('year', '年度') + sel('level', '类别') + sel('field', '方向') + sel('school_type', '学校类型') + trk + sub + visa;
   x.note = PROG ? `院校库一共 ${progUniq(PROG)} 个专业、${new Set(PROG.map(p => p.school)).size} 所学校。先搜、再看，打开就快。<button type="button" class="ps-link" data-act="ps-all">全部列出来 ›</button>` : '';
   return x;
 }
-// 选了文科、理科：「细分方向」按 8 大类分组；每组第一项是「这一大类（全部）」（值写成 @大类代号），只列这一边院校库里真有的（2026-12-06）
-function psWlSel(){
-  const have = wlHave(PS.track), on = v => v ? 'selected' : '';
-  const gs = WL_CATS.map(([k, l, ws]) => [k, l, ws.filter(w => !have || have.has(w) || w === PS.sub)]).filter(([k, , ws]) => ws.length || PS.art === k);
+// 「细分方向」下拉：groups＝[[大类代号, 大类名, [细分方向…]]…]（已经只留院校库里真有的）；每组第一项是「这一大类（全部）」（值写成 @大类代号）（2026-12-06）
+function psSubSel(groups){
+  const on = v => v ? 'selected' : '';
+  const gs = groups.filter(([k, , ws, keep]) => ws.length || keep || PS.art === k);   // keep＝这一大类院校库里有专业（方向还没换成细分词的也算），没有细分词也要能选「这一大类（全部）」
   return `<select id="ps-sub" aria-label="细分方向"><option value="">细分方向：全部</option>${gs.map(([k, l, ws]) => `<optgroup label="${esc(l)}"><option value="@${k}" ${on(!PS.sub && PS.art === k)}>${esc(l)}（全部）</option>${ws.map(w => `<option ${on(w === PS.sub)}>${esc(w)}</option>`).join('')}</optgroup>`).join('')}</select>`;
 }
 function progStart(v2){
@@ -422,8 +421,8 @@ const MAJOR_SUBS = [...new Set([...ART_SUBS, ...WL_SUBS])];   // 艺术＋文理
 const artSubCats = w => ART_CATS.filter(c => c[2].includes(w)).map(c => c[0]);   // 这个细分方向属于哪个大类
 // 院校库「艺术」菜单再往下的细分方向（2026-12-05）：某一大类下面有哪些（其他＝文艺创作、艺术管理、艺术教育；媒体传播、信息技术不是创作类，不列）
 const artSubsOf = k => k === 'other' ? ART_SUBS.filter(s => !artSubCats(s).length && !ART_NOT_CREATIVE.includes(s)) : ART_SUBS.filter(s => artSubCats(s).includes(k));
+const artCatHas = k => { if (!PROG) return true; const m = PROG._acs || (PROG._acs = new Set(PROG.filter(isArt).flatMap(artCats))); return m.has(k); };   // 院校库里有这一大类的艺术专业
 const artSubHas = s => { if (!PROG) return true; const m = PROG._subs || (PROG._subs = new Set(PROG.filter(isArt).flatMap(p => pfVals(p, 'field')))); return m.has(s); };   // 院校库里真有标了它的艺术专业
-const artSubOpts = k => (k ? [[k, artSubsOf(k)]] : ART_ALL.map(([c]) => [c, artSubsOf(c)])).map(([c, ws]) => [k ? '' : artLabel(c), ws.filter(artSubHas)]).filter(([, ws]) => ws.length);   // [[分组名（选了大类就空）, [细分方向…]]…]
 // 细分方向的别的叫法（中文、日文）：「不要映画」和「不要电影」一样，只去掉标了电影的（任务55 高 2）。
 //   只放真正同义的叫法；比细分方向更窄的（油画、日本画、陶艺、インテリア……）不放——「不要油画」不能把整个绘画都去掉，那种词按学科名去掉（任务56）
 const ART_SUB_ALIAS = {电影: ['映画', 'フィルム'], 写真: ['摄影', 'フォト', 'フォトグラフィー', '照片'], 影像: ['映像', '视频'], 动画: ['アニメ', 'アニメーション'], 漫画: ['マンガ', 'コミック'],
@@ -900,11 +899,12 @@ document.addEventListener('change', e => {
 /* ───────── 搜索首页的按钮和输入（2026-12-01） ───────── */
 const psRead = () => { const t0 = PS.track; PS_KEYS.forEach(k => { const el = document.getElementById('ps-' + k); if (el) PS[k] = String(el.value || '').trim(); });
   if (document.getElementById('ps-track')) {
-    const m = /^艺术·(\w+)$/.exec(PS.track), g = /^@(\w+)$/.exec(PS.sub); if (m) PS.track = '艺术'; if (g) PS.sub = '';   // 「艺术 · 音乐」拆成 文理艺＝艺术、大类＝音乐；文理的「社会科学（全部）」拆成 大类＝社会科学、细分空着
-    const moved = PS.track !== t0;   // 换了文理艺（文科 → 理科、文科 → 艺术……）：下面那个「细分方向」还是上一个的，不留
-    if (PS.track === '艺术') { PS.art = m ? m[1] : ''; if (moved || !ART_SUBS.includes(PS.sub) || (PS.art && !artSubsOf(PS.art).includes(PS.sub))) PS.sub = ''; }   // 换了艺术大类：不属于它的细分方向不留
-    else if (wlTrk(PS.track)) { PS.art = !moved && g && isWlKey(g[1]) ? g[1] : ''; if (moved || !WL_SUBS.includes(PS.sub)) PS.sub = ''; }
-    else { PS.art = ''; PS.sub = ''; } } };
+    if (PS.track.startsWith('艺术')) PS.track = '艺术';   // 旧的写法（艺术·音乐）：只认艺术
+    const se = document.getElementById('ps-sub'), g = se && /^@(\w+)$/.exec(PS.sub); if (g) PS.sub = '';   // 「社会科学（全部）」「音乐（全部）」拆成 大类＝那一类、细分空着
+    const moved = PS.track !== t0, art = PS.track === '艺术', okKey = k => art ? ART_ALL.some(c => c[0] === k) : wlTrk(PS.track) && isWlKey(k);   // 换了文理艺：下面那个「细分方向」还是上一个的，不留
+    if (se) PS.art = g && okKey(g[1]) ? g[1] : '';   // 细分方向下拉在：大类看它选的是不是「某大类（全部）」；不在（「按这一类找」刚把它拿掉）就不动
+    if (moved || !okKey(PS.art)) PS.art = '';
+    if (moved || !(art ? ART_SUBS : wlTrk(PS.track) ? WL_SUBS : []).includes(PS.sub)) PS.sub = ''; } };
 function psCount(){ psRead(); psFill(false); }
 const PF_CLEAR = () => ({q: '', year: '', level: '', field: '', school_type: '', track: '', art: '', sub: '', visa: '', quick: '', sort: ''});
 // 从搜索首页进列表：quick＝点的是哪个常用入口；o.all＝全部列出来；o.deep＝连要求、备注一起搜（把完整资料读进来）
@@ -943,7 +943,8 @@ document.addEventListener('click', e => {
   if (k === 'ps-quick-off') { PF.quick = ''; if (PF.sort === 'due') PF.sort = ''; render(); }   // 排序也回到按学校（不然整个院校库会一张张平铺出来）
   if (k === 'ps-art-go') {   // 搜的词是一类方向：改成按这一大类找（搜索框里的词拿掉）
     const c = a.dataset.v, s = a.dataset.s || '';   // s＝细分方向（搜的是写真、绘画这种词）
-    if (document.querySelector('.ps-wrap')) { PS.q = ''; PS.track = '艺术'; PS.art = c; PS.sub = s; const q = document.getElementById('ps-q'), t = document.getElementById('ps-track'), u = document.getElementById('ps-sub'); if (q) q.value = ''; if (t) t.value = '艺术·' + c; if (u) u.remove(); psGo(''); }
+    if (document.querySelector('.ps-wrap')) { if (psGo.busy) return;   // 正在搜（等院校库读回来）：这一下不接，免得条件改了、下拉拿掉了，搜索却没进列表（任务70 低）
+      PS.q = ''; PS.track = '艺术'; PS.art = c; PS.sub = s; const q = document.getElementById('ps-q'), t = document.getElementById('ps-track'), u = document.getElementById('ps-sub'); if (q) q.value = ''; if (t) t.value = '艺术'; if (u) u.remove(); psGo(''); }
     else { PF.q = ''; PF.track = '艺术'; PF.art = c; PF.sub = s; S.v2scOpen = {}; render(); }
   }
   if (k === 'ps-only-q') {   // 放开别的条件，只按搜索框里的词找
