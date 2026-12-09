@@ -24,6 +24,11 @@ const pv = (p, k) => P_CORE.includes(k) ? (p[k] ?? '') : ((p.info || {})[k] ?? '
 // 院校库的网址只认 http / https 开头的（导入的表里如果混进别的协议，就不显示按钮；体检 C-13）
 const webUrl = (p, k) => { const u = String(pv(p, k) || '').trim(); return /^https?:\/\//i.test(u) ? u : ''; };
 const rv = (r, k) => R_CORE.includes(k) ? (r[k] ?? '') : ((r.info || {})[k] ?? '');
+// 这一轮自己的官方页面 / 要项 PDF（c 版，2026-12-09：和专业上放的不是同一个时才有；只认 http / https 开头的）——画成这一轮名称下面的小链接
+function rLinks(r){
+  const u = k => { const x = String(rv(r, k) || '').trim(); return /^https?:\/\//i.test(x) ? x : ''; }, a = u('r_url'), b = u('r_url2');
+  return a || b ? `<div class="xs r-links">${a ? `<a href="${esc(a)}" target="_blank" rel="noopener" style="white-space:nowrap">本轮官方页面</a>` : ''}${a && b ? ' · ' : ''}${b ? `<a href="${esc(b)}" target="_blank" rel="noopener" style="white-space:nowrap">本轮要项 PDF</a>` : ''}</div>` : '';
+}
 
 /* 没有留学签证能不能考（2026-11-25）：每一轮一个答案。另外按合格发表日自动算：没签证的学生考上后办 COE＋签证（通常 2〜3 个月）来不来得及 */
 const VISA_TAG = {'能，不用来日本': ['没签证也能考 · 不用来日本', 'vz-ok'], '能，要来日本考': ['没签证也能考 · 要来日本考', 'vz-come'],
@@ -349,7 +354,7 @@ function pgSchools(){
 }
 // 搜索用的内容（简繁日汉字统一、带上学校的中文名 / 英文名 / 简称），算一次记住
 const progHay = p => p._hay || (p._hay = fz([p.school, p.faculty, p.dept, p.field, p.region, ...Object.entries(p.info || {}).filter(([k]) => k !== 'school_ord').map(([, v]) => v),
-  ...(p.rounds || []).flatMap(r => [r.name, ...Object.entries(r.info || {}).filter(([k]) => k !== 'r_visa' && k !== 'r_intake').map(([, v]) => v)])].join(' ')) + ' ' + fzAliases(p.school + p.faculty));
+  ...(p.rounds || []).flatMap(r => [r.name, ...Object.entries(r.info || {}).filter(([k]) => k !== 'r_visa' && k !== 'r_intake' && k !== 'r_url' && k !== 'r_url2').map(([, v]) => v)])].join(' ')) + ' ' + fzAliases(p.school + p.faculty));
 /* 排列（2026-11-23）：学校按拼音（有中文校名用中文校名）；同一所学校里：类别（学部→大学院…）→ 校内分类 → 校内顺序 → 学部、学科名 → 年度新到旧。
    校内分类之间的先后：这一组里最小的「校内顺序」，用整个院校库算（筛选掉几个专业，组的位置也不变）；都没填顺序就按拼音，没分类的排最后。 */
 const PROG_LV = ['学部', '大学院', '研究生', '专门学校'];
@@ -496,14 +501,14 @@ function progBody(p){
   return `<div class="pg-body" style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
       ${rs.length ? `<div class="tw"><table class="rt"><thead><tr><th>入试</th><th>出愿</th><th>材料必着</th><th>一次发表</th><th>笔试</th><th>面试</th><th>合格发表</th><th>手续截止</th><th>考试内容</th></tr></thead><tbody>
         ${rs.map(r => { const no = PF.visa && !visaOk(r, PF.visa), vt = visaTags(p, r), unk = no && !rv(r, 'r_visa');
-          return `<tr class="${(r.apply_end||'9999') < TODAY ? 'muted' : ''}${no ? ' rt-no' : ''}"${no ? ` title="${unk ? '这一轮学校没写清没有留学签证能不能考，要问学校' : '按上面选的学生情况，这一轮考不了'}"` : ''}><td><b>${esc(r.name||'')}</b>${mixIt && roundIntake(p, r) ? ` <span class="tag mute">${esc(roundIntake(p, r))}入学</span>` : ''}${rv(r,'r_mode')?`<div class="xs">${esc(rv(r,'r_mode'))}${rv(r,'r_place')?' · '+esc(rv(r,'r_place')):''}</div>`:''}${vt ? `<div class="vz-row">${vt}</div>` : ''}</td>
+          return `<tr class="${(r.apply_end||'9999') < TODAY ? 'muted' : ''}${no ? ' rt-no' : ''}"${no ? ` title="${unk ? '这一轮学校没写清没有留学签证能不能考，要问学校' : '按上面选的学生情况，这一轮考不了'}"` : ''}><td><b>${esc(r.name||'')}</b>${mixIt && roundIntake(p, r) ? ` <span class="tag mute">${esc(roundIntake(p, r))}入学</span>` : ''}${rv(r,'r_mode')?`<div class="xs">${esc(rv(r,'r_mode'))}${rv(r,'r_place')?' · '+esc(rv(r,'r_place')):''}</div>`:''}${vt ? `<div class="vz-row">${vt}</div>` : ''}${rLinks(r)}</td>
           <td class="num">${dS(r.apply_start)}${r.apply_start||r.apply_end?'–':''}${dS(r.apply_end)}</td><td class="num">${dS(r.docs_due)}</td><td class="num">${dS(r.first_result)}</td><td class="num">${dS(r.written_date)}</td><td class="num">${dS(r.interview_date)}</td><td class="num">${dS(r.result_date)}</td><td class="num">${dS(r.procedure_due)}</td>
-          <td class="xs">${esc(rv(r,'content'))}${rExtra.filter(f => !['r_mode','r_place','content','r_visa','r_intake'].includes(f.k) && rv(r, f.k)).map(f => `<div class="muted">${esc(rv(r, f.k))}</div>`).join('')}</td></tr>`; }).join('')}
+          <td class="xs">${esc(rv(r,'content'))}${rExtra.filter(f => !['r_mode','r_place','content','r_visa','r_intake','r_url','r_url2'].includes(f.k) && rv(r, f.k)).map(f => `<div class="muted">${esc(rv(r, f.k))}</div>`).join('')}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="muted small">还没有填入试日期</div>'}
       ${typeof resSlot === 'function' ? resSlot(p) : ''}
-      ${pv(p,'campus')?`<div class="small"><span class="muted">校区：</span>${esc(pv(p,'campus'))}</div>`:''}
+      ${pv(p,'campus')?`<div class="small" style="white-space:pre-wrap"><span class="muted">校区：</span>${mixHtml(p, pv(p,'campus'))}</div>`:''}
       <div class="pg-grps">${groups}</div>
-      <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}
+      <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}${rs.some(r => rLinks(r)) ? '<span class="muted xs" id="pg-linknote">有的轮次用的是另一个页面 / 另一份要项，链接在上面那一轮的名称下面</span>' : ''}
         <span class="muted xs">${p.updated_by?`${esc(p.updated_by)} ${String(p.updated_at||'').slice(0,10)} 更新`:''}</span>
         <span style="margin-left:auto" class="row"><button class="btn sm" data-act="prog-edit" data-v="${p.id}">编辑</button><button class="btn sm danger" data-act="prog-del" data-v="${p.id}">删除</button></span></div>
     </div>`;
@@ -783,9 +788,14 @@ function rowsToPrograms(rows){
      比如日语授课的轮次写了 JLPT 门槛、英语授课的轮次空着，英语那几轮也被带上了日语门槛）；
    · 例外：整个专业只在头一行写了专业栏、后面几行这些栏全空着（手工填表「只写一遍」的习惯）→ 头一行写的就是整个专业的，照旧；
    · 不带轮次的行（只有专业栏）写的：各轮共用，放在最前面、不带【】。
-   不这样处理的栏：文理艺、学校类型（筛选要用，只能是一个选项）、入学时期（另有「本轮入学时期」）、校名 / 校区 / 校内分类 / 校内顺序、网址、核验、内部评估——照旧取第一个不空的。 */
-const MIX_SKIP = ['intake', 'track', 'school_type', 'school_cn', 'school_en', 'campus', 'school_group', 'school_ord', 'url', 'url2', 'verified', 'verified_on', 'difficulty', 'fit', 'internal_note'];
+   不这样处理的栏：文理艺、学校类型（筛选要用，只能是一个选项）、入学时期（另有「本轮入学时期」）、校名 / 校内分类 / 校内顺序、核验、内部评估——照旧取第一个不空的。
+   c 版（同日）：① 校区也按上面的规矩分轮写；② 官方入试页面、募集要项 PDF 各轮不是同一个的：专业上仍放第一个（卡片下面的按钮），
+     和它不一样的那几轮记到这一轮自己的「本轮官方页面」「本轮要项 PDF」上（空着＝和专业的一样），在那一轮的行上给链接；
+     ③「只写一遍」的判断不看基本信息那一组的栏（授课语言、募集人数、校区——这种填法的表里每行也常重复写）。 */
+const MIX_SKIP = ['intake', 'track', 'school_type', 'school_cn', 'school_en', 'school_group', 'school_ord', 'url', 'url2', 'verified', 'verified_on', 'difficulty', 'fit', 'internal_note'];
 const MIX_KEYS = SF_P.filter(f => !f.core && f.t !== 'date' && !MIX_SKIP.includes(f.k)).map(f => f.k);
+const MIX_BASIC = SF_P.filter(f => f.g === '基本信息').map(f => f.k);   // 基本信息那一组
+const MIX_URL = [['url', 'r_url'], ['url2', 'r_url2']];
 // 比两行写的是不是一样：不看首尾空白、句末的标点；中间的空白只有夹在两个数字 / 英文字母之间的才算数（「10 20」和「1020」不一样，
 //   「35,000 日元」和「35,000日元」、「N2 以上」和「N2以上」算一样）。b 版：以前把空白全删了，「10 20」和「1020」会被当成一样
 const mixNorm = v => String(v).replace(/\s+/g, ' ').trim().replace(/ /g, (m, i, s) => /[0-9A-Za-z]/.test(s[i - 1] || '') && /[0-9A-Za-z]/.test(s[i + 1] || '') ? ' ' : '').replace(/[。．.；;，,、]+$/, '');
@@ -838,14 +848,21 @@ function mixRows(g, warn, mix){
   const who = `${g.school} ${[g.faculty, g.dept].filter(Boolean).join(' ')}`;
   const tr = [...new Set(rows.map(r => r.info.track).filter(Boolean))];
   if (tr.length > 1) warn.push(`${who}：「文理艺」各行写得不一样（${tr.join(' / ')}），系统用的是第一行的「${tr[0]}」。文科理科都能报的请写「文理皆可」`);
-  if (rows.slice(1).every(r => MIX_KEYS.every(k => !r.info[k]))) return;   // 专业栏只在头一行写了一遍：就是整个专业的，照旧
   const labs = mixLabels(g.rounds), rr = rows.filter(r => r.rd), cols = [];
+  // c 版：这一行写的官方页面 / 要项 PDF 和专业上放的（第一个不空的）不是同一个 → 记到这一轮自己的栏上（表里「本轮…」那两栏自己填了的不动）
+  MIX_URL.forEach(([k, rk]) => { const base = g.info[k] || ''; let n = 0;
+    rr.forEach(r => { const v = r.info[k] || ''; if (v && v !== base && !r.rd.info[rk]) { r.rd.info[rk] = v; n++; } });
+    if (n) cols.push(SF_P.find(f => f.k === k).l); });
+  // 专业栏只在头一行写了一遍（后面几行除了基本信息那一组，这些栏全空着）：头一行写的就是整个专业的，照旧；基本信息那一组（授课语言、募集人数、校区）照常比
+  const once = rows.slice(1).every(r => MIX_KEYS.every(k => MIX_BASIC.includes(k) || !r.info[k]));
   MIX_KEYS.forEach(k => {
+    if (once && !MIX_BASIC.includes(k)) return;
     const L = SF_P.find(f => f.k === k).l;
     const common = [...new Map(rows.filter(r => !r.rd && r.info[k]).map(r => [mixNorm(r.info[k]), r.info[k]])).values()];   // 不带轮次的行写的：各轮共用
     const vals = rr.map(r => r.info[k] || ''), seen = new Map();
     vals.forEach((v, i) => { if (!v) return; const n = mixNorm(v); if (!seen.has(n)) seen.set(n, {v, at: []}); seen.get(n).at.push(i); });
     if (!seen.size) { if (common.length > 1) { g.info[k] = common.join('\n'); cols.push(L); } return; }
+    if ((k === 'campus' || once) && seen.size < 2) return;   // 校区是整个专业的事：有的行没写不算「那一轮没有」，真写出两个不同的校区才分轮；「只写一遍」的专业，基本信息那几栏也一样
     const one = seen.size === 1 ? [...seen.values()][0] : null;
     if (one && one.at.length === rr.length && (!common.length || (common.length === 1 && mixNorm(common[0]) === mixNorm(one.v)))) return;   // 各轮写的都一样：照旧
     // 表里这一栏有的行已经是分轮写法（【轮次名】开头）：各行都是同一段就原样留着；和别的行混着写的没法自动并，照旧留第一行的，提醒一声
