@@ -508,7 +508,7 @@ function progBody(p){
       ${typeof resSlot === 'function' ? resSlot(p) : ''}
       ${pv(p,'campus')?`<div class="small" style="white-space:pre-wrap"><span class="muted">校区：</span>${mixHtml(p, pv(p,'campus'))}</div>`:''}
       <div class="pg-grps">${groups}</div>
-      <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}${rs.some(r => rLinks(r)) ? '<span class="muted xs" id="pg-linknote">有的轮次用的是另一个页面 / 另一份要项，链接在上面那一轮的名称下面</span>' : ''}
+      <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}${rs.some(r => rLinks(r)) ? `<span class="muted xs" id="pg-linknote">${webUrl(p,'url') && webUrl(p,'url2') ? '有的轮次用的是另一个页面 / 另一份要项，链接在上面那一轮的名称下面' : '官方页面 / 要项 PDF 有的是按轮次给的，链接在上面各轮的名称下面；名称下面没有链接的那一轮，表里没填'}</span>` : ''}
         <span class="muted xs">${p.updated_by?`${esc(p.updated_by)} ${String(p.updated_at||'').slice(0,10)} 更新`:''}</span>
         <span style="margin-left:auto" class="row"><button class="btn sm" data-act="prog-edit" data-v="${p.id}">编辑</button><button class="btn sm danger" data-act="prog-del" data-v="${p.id}">删除</button></span></div>
     </div>`;
@@ -798,13 +798,16 @@ const MIX_BASIC = SF_P.filter(f => f.g === '基本信息').map(f => f.k);   // �
 const MIX_URL = [['url', 'r_url'], ['url2', 'r_url2']];
 // 比两行写的是不是一样：不看首尾空白、句末的标点；中间的空白只有夹在两个数字 / 英文字母之间的才算数（「10 20」和「1020」不一样，
 //   「35,000 日元」和「35,000日元」、「N2 以上」和「N2以上」算一样）。b 版：以前把空白全删了，「10 20」和「1020」会被当成一样
-const mixNorm = v => String(v).replace(/\s+/g, ' ').trim().replace(/ /g, (m, i, s) => /[0-9A-Za-z]/.test(s[i - 1] || '') && /[0-9A-Za-z]/.test(s[i + 1] || '') ? ' ' : '').replace(/[。．.；;，,、]+$/, '');
+const mixNorm = v => String(v).replace(/\s+/g, ' ').trim().replace(/ /g, (m, i, s) => /[0-9A-Za-z０-９Ａ-Ｚａ-ｚ]/.test(s[i - 1] || '') && /[0-9A-Za-z０-９Ａ-Ｚａ-ｚ]/.test(s[i + 1] || '') ? ' ' : '').replace(/[。．.；;，,、]+$/, '');   // d 版：全角的数字、字母也算（「１０ ２０」和「１０２０」不一样）
 // 每一轮在【】里叫什么——保证同一个专业里不重样：入试名称；重名的（4 月入学、9 月入学都叫「一期」）带上入学时期；
 //   还是重名、或者都没写名称的，再带上「同名第 N 个」。返回的一列和 rounds 一一对应
 function mixLabels(rounds){
   const rs = rounds || [], base = rs.map(r => r.name || '没写名称');
   const a = base.map((n, i) => { const it = (rs[i].info || {}).r_intake; return n + (it && base.filter(x => x === n).length > 1 ? `（${it}入学）` : ''); });
-  return a.map((n, i) => a.filter(x => x === n).length > 1 ? `${n}（同名第${a.slice(0, i + 1).filter(x => x === n).length}个）` : n);
+  const b = a.map((n, i) => a.filter(x => x === n).length > 1 ? `${n}（同名第${a.slice(0, i + 1).filter(x => x === n).length}个）` : n);
+  // d 版：加了「同名第 N 个」以后还可能和别的轮次本来的名字撞上（有一轮真的就叫「A（同名第1个）」）——再撞就再加记号，直到不重样
+  const used = new Set();
+  return b.map(n => { let m = n, c = 1; while (used.has(m)) m = `${n}（重名${++c}）`; used.add(m); return m; });
 }
 // 从 s 的第 i 个字（一个「【」）起认一个轮次标签「【名1、名2…】」：里面的名字必须都是这个专业的轮次（整段照名字对，
 //   所以轮次名自己带【】、带顿号、很长都认得出）。认得出返回 {names, end}，认不出返回 null
@@ -849,12 +852,16 @@ function mixRows(g, warn, mix){
   const tr = [...new Set(rows.map(r => r.info.track).filter(Boolean))];
   if (tr.length > 1) warn.push(`${who}：「文理艺」各行写得不一样（${tr.join(' / ')}），系统用的是第一行的「${tr[0]}」。文科理科都能报的请写「文理皆可」`);
   const labs = mixLabels(g.rounds), rr = rows.filter(r => r.rd), cols = [];
-  // c 版：这一行写的官方页面 / 要项 PDF 和专业上放的（第一个不空的）不是同一个 → 记到这一轮自己的栏上（表里「本轮…」那两栏自己填了的不动）
-  MIX_URL.forEach(([k, rk]) => { const base = g.info[k] || ''; let n = 0;
-    rr.forEach(r => { const v = r.info[k] || ''; if (v && v !== base && !r.rd.info[rk]) { r.rd.info[rk] = v; n++; } });
-    if (n) cols.push(SF_P.find(f => f.k === k).l); });
   // 专业栏只在头一行写了一遍（后面几行除了基本信息那一组，这些栏全空着）：头一行写的就是整个专业的，照旧；基本信息那一组（授课语言、募集人数、校区）照常比
   const once = rows.slice(1).every(r => MIX_KEYS.every(k => MIX_BASIC.includes(k) || !r.info[k]));
+  // c 版：这一行写的官方页面 / 要项 PDF 和专业上放的（第一个不空的）不是同一个 → 记到这一轮自己的栏上（表里「本轮…」那两栏自己填了的不动）
+  // d 版：有的轮写了链接、有的轮没写（不是「只写一遍」的表，也没有不带轮次的共用行）——没写的那几轮不能当成「和别的轮用同一个」
+  //   （比如 4 月入学的几轮有要项、9 月入学的要项还没出）：写了的各记到自己那一轮上，专业上不放
+  MIX_URL.forEach(([k, rk]) => { const vals = rr.map(r => r.info[k] || ''), base = g.info[k] || ''; let n = 0;
+    const partial = !once && vals.some(Boolean) && vals.some(v => !v) && !rows.some(r => !r.rd && r.info[k]);
+    rr.forEach((r, i) => { const v = vals[i]; if (v && (partial || v !== base) && !r.rd.info[rk]) { r.rd.info[rk] = v; n++; } });
+    if (partial) delete g.info[k];
+    if (n) cols.push(SF_P.find(f => f.k === k).l); });
   MIX_KEYS.forEach(k => {
     if (once && !MIX_BASIC.includes(k)) return;
     const L = SF_P.find(f => f.k === k).l;
@@ -862,15 +869,26 @@ function mixRows(g, warn, mix){
     const vals = rr.map(r => r.info[k] || ''), seen = new Map();
     vals.forEach((v, i) => { if (!v) return; const n = mixNorm(v); if (!seen.has(n)) seen.set(n, {v, at: []}); seen.get(n).at.push(i); });
     if (!seen.size) { if (common.length > 1) { g.info[k] = common.join('\n'); cols.push(L); } return; }
-    if ((k === 'campus' || once) && seen.size < 2) return;   // 校区是整个专业的事：有的行没写不算「那一轮没有」，真写出两个不同的校区才分轮；「只写一遍」的专业，基本信息那几栏也一样
     const one = seen.size === 1 ? [...seen.values()][0] : null;
+    // 校区是整个专业的事：有的行没写不算「那一轮没有」，真写出两个不同的校区才分轮；「只写一遍」的专业，基本信息那几栏也一样
+    //   （d 版：不带轮次的共用行写的和它不一样时不算——那是这一轮单独改了，要分开写）
+    if ((k === 'campus' || once) && one && (!common.length || (common.length === 1 && mixNorm(common[0]) === mixNorm(one.v)))) return;
     if (one && one.at.length === rr.length && (!common.length || (common.length === 1 && mixNorm(common[0]) === mixNorm(one.v)))) return;   // 各轮写的都一样：照旧
     // 表里这一栏有的行已经是分轮写法（【轮次名】开头）：各行都是同一段就原样留着；和别的行混着写的没法自动并，照旧留第一行的，提醒一声
     if ([...seen.values()].some(x => { const sp = mixSplit(x.v, labs); return sp && sp.segs.length; })) {
-      if (!one || common.length) warn.push(`${who}：「${L}」有的行已经写成了【轮次】…的样子，有的行没有，系统没法自动并在一起，只留了第一行写的。请把这一栏各行改成同一种写法（每行只写这一轮的，或者每行都写完整的）`);
+      if (!one || common.length) { const lost = [...seen.values()].filter(x => x.v !== g.info[k]).map(x => `${x.at.map(i => labs[g.rounds.indexOf(rr[i].rd)]).join('、')}「${x.v.replace(/\s+/g, ' ').slice(0, 30)}${x.v.length > 30 ? '…' : ''}」`);
+        warn.push(`${who}：「${L}」有的行已经写成了【轮次】…的样子，有的行没有，系统没法自动并在一起，只留了第一行写的${lost.length ? '；没并进去的：' + lost.slice(0, 3).join('；') + (lost.length > 3 ? ' 等' : '') : ''}。请把这一栏各行改成同一种写法（每行只写这一轮的，或者每行都写完整的）`); }
       return;
     }
-    g.info[k] = [...common, ...[...seen.values()].map(x => `【${x.at.map(i => labs[g.rounds.indexOf(rr[i].rd)]).join('、')}】${x.v}`)].join('\n');
+    // 写成一段段【轮次】内容。写完自己核一遍：每一轮从这段文字里取回来的，是不是就是这一轮原来写的（d 版）。
+    //   并在一个【】里会分不清的（一轮叫「A、B」，另两轮叫「A」「B」）→ 改成一轮一段；还分不清就提醒，让人把入试名称改开
+    const segOf = x => x.at.map(i => labs[g.rounds.indexOf(rr[i].rd)]);
+    const build = grouped => [...common, ...[...seen.values()].flatMap(x => grouped ? [`【${segOf(x).join('、')}】${x.v}`] : segOf(x).map(n => `【${n}】${x.v}`))].join('\n');
+    const sure = t => { const sp = mixSplit(t, labs); return !!sp && sp.clean && rr.every((r, i) => { const me = labs[g.rounds.indexOf(r.rd)]; return mixNorm(sp.segs.filter(s => s.names.includes(me)).map(s => s.t.trim()).join('；')) === mixNorm(vals[i]); }); };
+    let text = build(true);
+    if (!sure(text)) { text = build(false);
+      if (!sure(text)) warn.push(`${who}：「${L}」各轮写得不一样，可是系统分不准哪一段是哪一轮的（入试名称重名，或者内容里有一行正好以【某一轮的名称】开头）。内容都存下了，但「从院校库选」带进学生目标时会把各轮的都带上。请把入试名称改得各不相同`); }
+    g.info[k] = text;
     cols.push(L);
     // 考试形式、考试地点各行不一样：这一轮自己的「本轮考试形式」「本轮考试地点」空着的，用这一行写的补上（每一轮的行上就看得到）
     const rk = {exam_mode: 'r_mode', exam_place: 'r_place'}[k];
