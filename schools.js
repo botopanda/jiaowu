@@ -491,7 +491,7 @@ function progBody(p){
   const rs = p.rounds || [], rExtra = SF_R.filter(f => !f.core), mixIt = progIntakes(p).length > 1;
   const groups = P_GROUPS.map(g => {
     const items = SF_P.filter(f => f.g === g && !SHOWN_IN_HEAD.includes(f.k) && pv(p, f.k));
-    return items.length ? `<div class="pg-grp"><div class="pg-gt">${g}</div><dl class="kv small">${items.map(f => `<dt>${f.l}</dt><dd style="white-space:pre-wrap">${esc(String(pv(p, f.k)))}</dd>`).join('')}</dl></div>` : '';
+    return items.length ? `<div class="pg-grp"><div class="pg-gt">${g}</div><dl class="kv small">${items.map(f => `<dt>${f.l}</dt><dd style="white-space:pre-wrap">${esc(String(pv(p, f.k))).replace(/(^|\n)(【[^】\n]{1,300}】)/g, '$1<b>$2</b>')}</dd>`).join('')}</dl></div>` : '';   // 2026-12-09：按轮次分开写的（【Ⅰ期】…），轮次名加粗
   }).join('');
   return `<div class="pg-body" style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
       ${rs.length ? `<div class="tw"><table class="rt"><thead><tr><th>入试</th><th>出愿</th><th>材料必着</th><th>一次发表</th><th>笔试</th><th>面试</th><th>合格发表</th><th>手续截止</th><th>考试内容</th></tr></thead><tbody>
@@ -547,6 +547,8 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('.pg-card') &&
 function sfInput(f, val, cls){
   const id = cls ? '' : `id="pg-${f.k}"`, c = cls ? `class="${cls}-${f.k}"` : '';
   const ph = f.h ? `placeholder="${esc(f.h)}"` : '';
+  // 2026-12-09：按轮次分开写的内容（【Ⅰ期】…换行【Ⅱ期】…）带着换行——单行框、下拉框装不下换行，这时一律用多行框，保存以后换行还在
+  if (f.t !== 'date' && String(val || '').includes('\n')) return `<label class="field"><span>${f.l}</span><textarea ${id} ${c} style="min-height:48px">${esc(val)}</textarea></label>`;
   if (f.t === 'select') return `<label class="field"><span>${f.l}</span><select ${id} ${c}><option value="">—</option>${f.o.map(o => `<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}${val && !f.o.includes(val) ? `<option selected>${esc(val)}</option>` : ''}</select></label>`;
   if (f.t === 'date') return `<label class="field"><span>${f.l}</span><input type="date" ${id} ${c} value="${esc(val||'')}"></label>`;
   if (f.t === 'area') return `<label class="field"><span>${f.l}</span><textarea ${id} ${c} style="min-height:48px" ${ph}>${esc(val||'')}</textarea></label>`;
@@ -748,13 +750,15 @@ function rowsToPrograms(rows){
     p.year =String(p.year || '').replace(/[^\d]/g, '').slice(0,4) || String(+TODAY.slice(0,4) + 1);
     if (p.level && !['学部','大学院','研究生','专门学校'].includes(p.level)) { warn.push(`第 ${line} 行「类别」写的是「${p.level}」，已按「学部」处理`); p.level = '学部'; }
     const key = [p.year, p.school, p.faculty||'', p.dept||''].join('|');
-    if (!groups.has(key)) groups.set(key, {...p, info: {...p.info}, rounds: []});
+    if (!groups.has(key)) groups.set(key, {...p, info: {...p.info}, rounds: [], _rows: []});
     const g = groups.get(key);
     P_CORE.forEach(k => { if (p[k] && !g[k]) g[k] = p[k]; });
     Object.entries(p.info).forEach(([k, v]) => { if (v && !g.info[k]) g.info[k] = v; });   // 同一专业的多行：前面空着的用后面的补
     if (hasRound) g.rounds.push(rd);
+    g._rows.push({info: p.info, rd: hasRound ? rd : null});   // 每一行自己写的专业栏先记着：后面看各行是不是写得不一样（mixRows）
   });
   let list = [...groups.values()];
+  const mix = [];
   if (nEx) warn.push(`模板自带的示例没有导入（只是给你看怎么填的）${exLines.length ? '：第 ' + exLines.join('、') + ' 行' : ''}`);
   list.forEach(g => {
     // 同一个专业里既有 4 月入学又有 9 月入学的轮次：把每一行写的入学时期记到那一轮上（「本轮入学时期」）
@@ -766,15 +770,65 @@ function rowsToPrograms(rows){
     g.rounds.forEach(r => { if (its.size > 1 && !r.info.r_intake && r._it) r.info.r_intake = r._it; delete r._it; });
     const ns = g.rounds.map(r => (r.name || '') + '\u0001' + (r.info.r_intake || '')), dup = [...new Set(ns.filter((n, i) => ns.indexOf(n) !== i).map(n => n.split('\u0001')[0]))];   // 名称一样、入学时期不一样的不算重名
     if (dup.length) warn.push(`${g.school} ${[g.faculty, g.dept].filter(Boolean).join(' ')}：有重名的轮次（${dup.map(n => n || '没写名称').slice(0, 3).join('、')}），系统按表里的先后一个个对上；最好在名称里写清区别`);
+    mixRows(g, warn, mix);
   });
-  return {list, warn};
+  return {list, warn, mix};
+}
+/* 2026-12-09：同一个专业的几行（几轮），专业栏（其他资格、EJU 要求、考试方式、提交书类、募集人数……）写得不一样——
+   以前只留第一个不空的那一行，后面几轮的规定就丢了（全库 1,300 多个专业是这样，九成五是各轮规定真的不同）。
+   现在：各行写的都一样（或者只有头一行写了）→ 照旧只写一遍；
+        不一样 → 按轮次分开写，一段一行：「【Ⅰ期】……」「【Ⅱ期、Ⅲ期】……」，写得一样的几轮并在一个【】里；
+        头一行空着、后面的行才写了 → 也写明是哪几轮写的（以前会被当成整个专业的）。
+   不这样处理的栏：文理艺、学校类型（筛选要用，只能是一个选项）、入学时期（另有「本轮入学时期」）、校名 / 校区 / 校内分类 / 校内顺序、网址、核验、内部评估——照旧取第一个不空的。 */
+const MIX_SKIP = ['intake', 'track', 'school_type', 'school_cn', 'school_en', 'campus', 'school_group', 'school_ord', 'url', 'url2', 'verified', 'verified_on', 'difficulty', 'fit', 'internal_note'];
+const MIX_KEYS = SF_P.filter(f => !f.core && f.t !== 'date' && !MIX_SKIP.includes(f.k)).map(f => f.k);
+const mixNorm = v => String(v).replace(/\s+/g, '').replace(/[。．.；;，,、]+$/, '');   // 比的时候不看空格、换行和句末的标点
+// 这一轮在【】里叫什么：入试名称；同一个专业里有重名的（4 月入学、9 月入学都叫「一期」），后面带上入学时期
+function mixLabel(rounds, r){
+  if (!r) return '没写入试的那一行';
+  const n = r.name || '没写名称', it = (r.info || {}).r_intake;
+  return n + (it && (rounds || []).filter(x => (x.name || '没写名称') === n).length > 1 ? `（${it}入学）` : '');
+}
+function mixRows(g, warn, mix){
+  const rows = g._rows || []; delete g._rows;
+  if (rows.length < 2) return;
+  const cols = [], lab = i => mixLabel(g.rounds, rows[i].rd);
+  MIX_KEYS.forEach(k => {
+    const vals = rows.map(r => r.info[k] || ''), seen = new Map();
+    vals.forEach((v, i) => { if (!v) return; const n = mixNorm(v); if (!seen.has(n)) seen.set(n, {v, at: []}); seen.get(n).at.push(i); });
+    if (!seen.size || (seen.size === 1 && vals[0])) return;   // 都一样，或者只有前面几行写了：照旧
+    g.info[k] = [...seen.values()].map(x => `【${[...new Set(x.at.map(lab))].join('、')}】${x.v}`).join('\n');
+    cols.push(SF_P.find(f => f.k === k).l);
+    // 考试形式、考试地点各行不一样：这一轮自己的「本轮考试形式」「本轮考试地点」空着的，用这一行写的补上（每一轮的行上就看得到）
+    const rk = {exam_mode: 'r_mode', exam_place: 'r_place'}[k];
+    if (rk) rows.forEach((r, i) => { if (r.rd && vals[i] && !r.rd.info[rk]) r.rd.info[rk] = vals[i]; });
+  });
+  const tr = [...new Set(rows.map(r => r.info.track).filter(Boolean))];
+  if (tr.length > 1) warn.push(`${g.school} ${[g.faculty, g.dept].filter(Boolean).join(' ')}：「文理艺」各行写得不一样（${tr.join(' / ')}），系统用的是第一行的「${tr[0]}」。文科理科都能报的请写「文理皆可」`);
+  if (cols.length) mix.push({name: `${g.school} ${[g.faculty, g.dept].filter(Boolean).join(' ')}`, cols});
+}
+// 专业栏是按轮次分开写的（【Ⅰ期】…【Ⅱ期】…）：取出某一轮的那一段；没分开写的原样给。带入学生的出愿目标时用（只带选中那一轮的要求）
+function pvRound(p, k, r){
+  const v = String(pv(p, k) || '');
+  if (!r || !(p.rounds || []).includes(r) || v.indexOf('【') < 0) return v;
+  const names = [...new Set((p.rounds || []).map(x => mixLabel(p.rounds, x)))].sort((a, b) => b.length - a.length), me = mixLabel(p.rounds, r);
+  const who = s => { const out = []; let i = 0; while (i < s.length) { const n = names.find(n => s.startsWith(n, i) && (i + n.length === s.length || s[i + n.length] === '、')); if (!n) return null; out.push(n); i += n.length + 1; } return out; };
+  const segs = []; let head = '', last = 0, cur = null; const re = /【([^】]{1,600})】/g; let m;
+  while ((m = re.exec(v))) {
+    const w = who(m[1]); if (!w) continue;   // 不是轮次名的【】（比如正文里的「【重要】」）：当正文
+    const txt = v.slice(last, m.index); if (cur) cur.t += txt; else head = txt;
+    cur = {w, t: ''}; segs.push(cur); last = re.lastIndex;
+  }
+  if (!segs.length) return v;
+  cur.t += v.slice(last);
+  return [head.trim(), ...segs.filter(s => s.w.includes(me)).map(s => s.t.trim())].filter(Boolean).join('；');
 }
 let IMPORT_PENDING = null;
 async function progImportFile(file){
   try {
     const isCsv = /\.csv$/i.test(file.name); if (isCsv) XLSX_1904 = false;
     const rows = isCsv ? readCsv(await file.text()) : await readXlsx(await file.arrayBuffer());
-    const {list, warn} = rowsToPrograms(rows);
+    const {list, warn, mix} = rowsToPrograms(rows);
     if (!list.length) { toast(warn.length ? '表里没有可以导入的内容（' + warn[0] + '）' : '表里没有可以导入的内容', true); return; }
     // 2026-11-25：导入前把院校库重新读一遍（页面开了很久的话，手里的可能是旧的）。读不出来就不导入——
     //   不然已有的专业会被算成「新增」，而且「空着就保留」的校内分类、校内顺序、文理艺会被清掉
@@ -793,6 +847,7 @@ async function progImportFile(file){
     <div class="stats"><div class="stat"><small>专业</small><b>${list.length}</b></div><div class="stat"><small>入试轮次</small><b>${list.reduce((a,p)=>a+p.rounds.length,0)}</b></div>
       <div class="stat"><small>新增</small><b>${list.length - nUpd}</b></div><div class="stat"><small>更新已有</small><b>${nUpd}</b></div></div>
     ${nUpd ? '<div class="note">「更新已有」的专业：资料换成表里的，<b>入试轮次按名字对上（比如「Ⅰ期」）原地更新</b>，学生目标里选好的轮次不会断；表里没有的轮次会删掉。</div>' : ''}
+    ${mix.length ? `<div class="note" id="imp-mix"><b>有 ${mix.length} 个专业，各轮写得不一样：</b>已经按轮次分开写了（【Ⅰ期】…【Ⅱ期】…），一个字不丢。<br><span class="muted xs">${mix.slice(0, 5).map(x => esc(`${x.name}：${x.cols.join('、')}`)).join('<br>')}${mix.length > 5 ? `<br>……共 ${mix.length} 个` : ''}</span></div>` : ''}
     ${warn.length ? `<div class="note warn"><b>有 ${warn.length} 处要留意：</b><br>${warn.slice(0,12).map(esc).join('<br>')}${warn.length>12?`<br>……还有 ${warn.length-12} 处`:''}</div>` : ''}
     <div class="list">${list.slice(0,30).map(p => `<div class="li small"><div class="grow"><b>${esc(p.school)}</b> ${esc(progName(p))} <span class="muted">${p.year} · ${esc(p.level||'学部')}${p.field?' · '+esc(p.field):''}</span><br><span class="muted xs">${p.rounds.map(r => esc(r.name||'（未命名）') + (r.apply_end?` ${dS(r.apply_end)} 截止`:'')).join('、') || '没有轮次'}</span></div></div>`).join('')}${list.length>30?`<div class="muted xs">……共 ${list.length} 个</div>`:''}</div>
     <div class="row"><button class="btn pri" data-act="prog-import-go">确认导入</button><button class="btn" data-act="close">算了</button></div>`, true);
@@ -865,9 +920,10 @@ document.addEventListener('click', async e => {
         const box = document.getElementById('pk-list'); if (box) box.innerHTML = pkList((document.getElementById('pk-q') || {}).value || '');
         toast(!p ? '这个专业刚刚被删掉了。列表已经换成最新的，请重新选' : '这一轮刚刚被别人改过了。列表已经换成最新的，请重新点一次', true, 7000); return;
       }
+      const pr = k => pvRound(p, k, rid ? r : null);   // 2026-12-09：各轮规定不一样的专业，只带选中这一轮的那一段
       const pre = {...t.d, school: `${p.school}／${progName(p)}`, exam_way: r.name || '',
-        requirement: [pv(p,'exam_way'), pv(p,'practical') && `实技：${pv(p,'practical')}`].filter(Boolean).join('；'),
-        score_req: [pv(p,'jp_req'), pv(p,'eju_req'), pv(p,'en_req')].filter(Boolean).join('；'), program_id: pid, round_id: rid || ''};
+        requirement: [pr('exam_way'), pr('practical') && `实技：${pr('practical')}`].filter(Boolean).join('；'),
+        score_req: [pr('jp_req'), pr('eju_req'), pr('en_req')].filter(Boolean).join('；'), program_id: pid, round_id: rid || ''};
       // 2026-11-25：改选了别的专业 / 别的轮次，日期换了的那一场，原来填的考试时间、备注不能跟着留下（会拼成一场不存在的考试）
       const xi = {...(t.d.exam_info || {})}; let dropped = 0;
       DATE_KEYS.forEach(([dk]) => { const nv = r[dk] || ''; if (xi[dk] && (xi[dk].time || xi[dk].note) && nv !== (t.d[dk] || '')) { delete xi[dk]; dropped++; } pre[dk] = nv; });
