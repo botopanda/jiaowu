@@ -164,7 +164,7 @@ function v2Nav(){
   const me = ME();
   if (me.role === 'admin'){
     const todoN = v2TodoTotal();
-    const stuGrp = ['学生', [['students', '学生档案'], ['reviews', '月度家长反馈'], ['apply', '升学与出愿'], ['schools', '院校库'], ['checks', '通关点检']]];
+    const stuGrp = ['学生', [['students', '学生档案'], ['reviews', '月度家长反馈'], ['apply', '升学与出愿'], ['schools', '院校库'], ['checks', '通关点检'], ...(typeof pgArt === 'function' ? [['art', '作品评估']] : [])]];
     const groups = isTop()
       ? [['日常', [['overview', '总览'], ['calendar', '课表与排课'], ['todo', '待处理', todoN]]], stuGrp, ['管理', [['teachers', '老师档案'], ['payroll', '课时与工资'], ['sys', '链接与备份'], ['log', '改动记录']]]]
       : [['日常', [['overview', '总览'], ['calendar', '课表与排课'], ['todo', '待处理', todoN]]], stuGrp];
@@ -173,7 +173,7 @@ function v2Nav(){
   }
   if (me.role === 'teacher'){
     const n = v2TDue().length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;   // 2026-11-30：正在上的课不催，下了课才算进数字
-    return {act: 'tab', cur: S.tab, groups: [['', [['b', '我的学生'], ['a', '课表'], ['c', '反馈批改', n, '反馈·批改'], ['f', '通关点检'], ['d', '我的']]]],
+    return {act: 'tab', cur: S.tab, groups: [['', [['b', '我的学生'], ['a', '课表'], ['c', '反馈批改', n, '反馈·批改'], ['f', '通关点检'], ...(typeof pgArt === 'function' ? [['g', '作品评估']] : []), ['d', '我的']]]],
       bar: [['b', '学生', '我的学生'], ['a', '课表', '课表'], ['c', '批改', '反馈·批改', n], ['d', '我的', '我的']]};
   }
   const s = stu(me.student_id), tabs = sTabs(s), nOf = k => (tabs.find(t => t[0] === k) || [])[2];
@@ -203,15 +203,16 @@ function v2Shell(){
 }
 // 2026-11-25：手机、平板上左边菜单收起来了，教务和老师找不到「退出」——在「更多」「我的」最下面也放一个
 const V2_LOGOUT = '<div class="row" style="justify-content:center;margin:20px 0 4px"><button class="btn sm" data-act="logout">退出这台设备</button></div><div class="muted xs" style="text-align:center;margin-bottom:12px">在别人的手机、电脑上打开过的话，用完点这里退出</div>';
-const v2MoreKeys = () =>['more', 'teachers', 'reviews', 'apply', 'schools', 'checks', 'payroll', 'sys', 'log'];
+const v2MoreKeys = () =>['more', 'teachers', 'reviews', 'apply', 'schools', 'checks', 'art', 'payroll', 'sys', 'log'];
 function v2Page(){
   const me = ME();
   if (me.role === 'admin'){
-    const ok = isTop() || ['overview', 'calendar', 'todo', 'students', 'student', 'checks', 'apply', 'schools', 'reviews', 'more'].includes(S.page);
+    const ok = isTop() || ['overview', 'calendar', 'todo', 'students', 'student', 'checks', 'apply', 'schools', 'reviews', 'art', 'more'].includes(S.page);
     const pg = ok ? S.page : 'overview';
     const NEW = {overview: typeof v2Overview2 === 'function' ? v2Overview2 : v2Overview, calendar: v2Calendar, todo: v2Todo, students: v2Students, student: v2Students, teachers: v2Teachers, more: v2More,
       ...(typeof v2Payroll === 'function' ? {payroll: v2Payroll} : {}), ...(typeof v2Reviews === 'function' ? {reviews: v2Reviews} : {}),
       ...(typeof v2Sys === 'function' ? {sys: v2Sys, log: v2Log} : {}), ...(typeof v2Schools === 'function' ? {schools: v2Schools} : {}),
+      ...(typeof pgArt === 'function' ? {art: () => v2Legacy(pgArt())} : {}),   // 2026-12-11：作品评估
       ...(typeof v2Apply === 'function' ? {apply: v2Apply, checks: () => v2Checks(DB.students.filter(s => s.active !== false), '点学生看他完整的点检表；学生和家长在自己的链接里也能看到（只能看）')} : {})};
     if (NEW[pg]) return NEW[pg]();
     const OLD = {sys: pgSys, log: typeof pgLog === 'function' ? pgLog : pgOverview, checks: pgChecks, apply: pgApply2, reviews: pgReviews, payroll: pgPayroll, schools: pgSchools};
@@ -219,12 +220,14 @@ function v2Page(){
   }
   if (me.role === 'teacher'){
     const t = tea(me.teacher_id);
-    if (S.tab === 'd') return v2Legacy(`<div class="v2-entry"><button type="button" class="v2-go" data-act="tab" data-v="f">${navIcon('通关点检')}<span>通关点检</span>${v2Ic('go')}</button></div>` + tMe(t) + v2Look() + v2UiRow() + V2_LOGOUT, true);
+    if (S.tab === 'g' && typeof pgArt === 'function') return v2Legacy(pgArt());
+    if (S.tab === 'd') return v2Legacy(`<div class="v2-entry"><button type="button" class="v2-go" data-act="tab" data-v="f">${navIcon('通关点检')}<span>通关点检</span>${v2Ic('go')}</button>${typeof pgArt === 'function' ? `<button type="button" class="v2-go" data-act="tab" data-v="g">${navIcon('作品评估')}<span>作品评估</span>${v2Ic('go')}</button>` : ''}</div>` + tMe(t) + v2Look() + v2UiRow() + V2_LOGOUT, true);
     if (S.tab === 'f') return typeof v2Checks === 'function' ? v2Checks(DB.students.filter(s => DB.courses.some(c => c.student_id === s.id && c.teacher_id === t.id)), '上完课在这里给学生打档') : v2Legacy(tChecks(t));
     return ({a: v2TSched, b: v2TStudents, c: v2TWrite}[S.tab] || v2TStudents)(t);
   }
   const s = stu(me.student_id);
   if (S.tab === 'e') return v2Legacy(sMine(s) + v2Look() + v2UiRow() + ('<div class="row" style="justify-content:center;margin:20px 0 4px"><button class="btn sm" data-act="logout">退出这台设备</button></div><div class="muted xs" style="text-align:center;margin-bottom:12px">在别人的手机、电脑上打开过的话，看完点这里退出</div>'), true);
+  if (S.tab === 'g' && typeof sArt === 'function' && me.role === 'student') return v2Legacy(sArt(s), true);   // 2026-12-11：AI 看画
   if (S.tab === 'd') return typeof v2Records === 'function' ? v2Records(s) : v2Legacy(v2Head('上课记录') + sFeedback2(s), true);
   if (S.tab === 'f') return typeof v2SCheck === 'function' ? v2SCheck(s) : v2Legacy(sCheck(s), true);
   if (S.tab === 'b') return v2Head('课表', '北京时间') + v2Legacy(sSched(s));
@@ -660,7 +663,7 @@ function v2SHome(s){
   const soon = v2Box('接下来', up.length ? `<div class="v2-dots">${up.slice(0, 4).map(l => { const c = course(l.course_id); return `<div style="--hc:${hue(c.subject)}"><i></i><b>${v2Day(l.date)} ${l.start}</b><span>${esc(c.subject)} · ${esc(tName(c.teacher_id))}${v2Flag(l) ? ` · <em>${v2Flag(l)}</em>` : ''}</span></div>`; }).join('')}</div>` : '<div class="v2-empty">还没有排课</div>');
   return v2Head(`${esc(v2Given(s.name))}，${greet}`, `${fmtMD(TODAY)} · 北京时间`) + self
     + `<div class="v2-home"><div class="v2-hmain v2-sh">${v2EndedRow(s)}<div class="v2-lab">下一节课</div>${v2SNext(upN[0])}${hwBox}${cfBox}${clear}${more}</div>
-      <div class="v2-hside">${soon}${sCountdown(s)}${sCkCard(s)}${typeof sWordCard === 'function' ? sWordCard(s) : ''}${typeof sMsgEntry === 'function' ? sMsgEntry() : ''}</div></div>`;
+      <div class="v2-hside">${soon}${sCountdown(s)}${sCkCard(s)}${typeof sWordCard === 'function' ? sWordCard(s) : ''}${typeof sArtEntry === 'function' ? sArtEntry() : ''}${typeof sMsgEntry === 'function' ? sMsgEntry() : ''}</div></div>`;
 }
 const v2HwGroups = s => hwGroups(s.id);   // 2026-11-28：搬到 app.js，首页的数字也用它（以前首页只数「这次的」，和作业页对不上）
 // 2026-11-28：家长首页做成一张「这个月到今天」的月报：上课、作业、请假各一个圆环（一开始是三条长条，用户说不直观，当晚改成圆环），下面是教务写的月度总评和最近一节课老师说的话。

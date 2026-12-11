@@ -33,10 +33,10 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-act=
 const LOG_TBL = {students:'学生', teachers:'老师', courses:'课程', lessons:'课', feedbacks:'课后反馈', requests:'改期 / 请假', lesson_changes:'老师申请',
   month_plans:'月计划', reviews:'月度家长反馈', review_raw:'面谈纪要', scores:'成绩', targets:'目标学校', followups:'跟进记录', checklists:'通关点检表',
   check_items:'点检关卡', check_templates:'点检模板', student_msgs:'学生留言', msg_replies:'留言回复', files:'文件', teacher_files:'老师资料', teacher_notes:'老师备注',
-  pay_status:'工资', people:'链接', programs:'院校库', program_rounds:'院校日程', exam_results:'往年入试结果', settings:'设置'};
+  pay_status:'工资', people:'链接', programs:'院校库', program_rounds:'院校日程', exam_results:'往年入试结果', art_reviews:'作品评估', settings:'设置'};
 // 「全部」和前几类不含院校库的改动（2026-11-25），要看院校库的点最后一类「院校库与设置」
 const LOG_CATS = [['', '全部'], ['les', '课表', ['courses','lessons','lesson_changes','requests']], ['fb', '反馈与计划', ['feedbacks','month_plans','reviews','review_raw']],
-  ['stu', '学生档案', ['students','scores','targets','followups','checklists','check_items','student_msgs','msg_replies','teacher_notes','files']],
+  ['stu', '学生档案', ['students','scores','targets','followups','checklists','check_items','student_msgs','msg_replies','teacher_notes','files','art_reviews']],
   ['tea', '老师与工资', ['teachers','teacher_files','pay_status']], ['link', '链接', ['people']], ['etc', '院校库与设置', ['programs','program_rounds','exam_results','check_templates','settings']]];
 const LOG_ROLE = {admin_top:'教务 · 管理', admin_normal:'教务', teacher:'老师', student:'学生', parent:'家长', '':'系统'};
 const LOG_COL = {
@@ -58,6 +58,7 @@ const LOG_COL = {
              major_other:'其他专业', private:'只属于 Panda', active:'状态'},
   month_plans: {text:'月计划'},
   exam_results: {rows:'导入行数', groups:'几组（学校 × 类别 × 年度）', replaced:'换掉原来的行数'},
+  art_reviews: {level:'学部 / 大学院', field:'方向', target:'目标', who:'称呼', pages:'作品页数'},
   msg_replies: {by_name:'回复人', by_role:'身份', text:'回复内容', msg_id:'留言', by_person:'链接', seen_at:'对方看过'},
   reviews: {content:'本月内容', self_eval:'学生自评', teacher_eval:'老师评价', conclusion:'结论', next_focus:'下月重点', note:'补充说明', self_at:'自评时间', talk:'面谈记录'},
   review_raw: {text:'面谈原始纪要', teacher:'任课老师说的'},

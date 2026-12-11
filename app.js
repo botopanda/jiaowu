@@ -12,7 +12,7 @@ const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用�
 const PEEK_PID = new URLSearchParams(location.search).get('peek') || '';
 const PEEK = !!PEEK_PID;
 let PEEK_ADMIN = ''; if (PEEK) { try { PEEK_ADMIN = localStorage.getItem('jw_k') || ''; } catch(e) {} }
-const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'exam_results_for', 'exam_results_summary', 'change_log_load', 'backup_status', 'ping']);
+const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'art_list', 'art_get', 'quick_list', 'exam_results_for', 'exam_results_summary', 'change_log_load', 'backup_status', 'ping']);
 // 2026-11-21：链接里带来的新钥匙先不记，打开成功了才记（打不开的不会把这台设备原来记住的身份冲掉）
 let KEY_NEW = '';
 function readKey(){
@@ -50,7 +50,7 @@ async function readShort(){
 // 2026-11-25 全面检查：总管理的署名（「Panda」还是 K 那边的名字）是数据库按「最后一次切到哪个视图」记的。
 //   另开一个窗口、或手机上切过视图以后，这个窗口再保存，署名就会跟着那边走（K 账的工资审核被记成「Panda」）。
 //   所以总管理每次保存前，先把这个窗口现在的视图告诉数据库一声。只读的入口不用。
-const RPC_NOSIGN = new Set([...PEEK_OK, 'app_load', 'ui_pref_load', 'ui_pref_set', 'ui_theme_set', 'admin_ui_stats', 'owner_set_view']);
+const RPC_NOSIGN = new Set([...[...PEEK_OK].filter(f => !/^(art_|quick_)/.test(f)), 'app_load', 'ui_pref_load', 'ui_pref_set', 'ui_theme_set', 'admin_ui_stats', 'owner_set_view']);
 async function ownerViewSync(fn){
   let own = false; try { own = !!(DB_ALL && DB_ALL.me && DB_ALL.me.owner); } catch(e) {}
   if (!own || PEEK || RPC_NOSIGN.has(fn)) return;
@@ -150,6 +150,7 @@ const NAV_ICONS = (() => {
     '待处理': '<path d="M4 13l2.5-8h11l2.5 8v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',
     '学生档案': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 6h5M16 10h5M18 14h3"/>',
     '通关点检': flag, '通关': flag,
+    '作品评估': '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/><path d="M8 21h8"/>', 'AI 看画': '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/><path d="M8 21h8"/>',
     '升学与出愿': '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>',
     '院校库': '<path d="M3 21h18M5 21V10M19 21V10M9 21v-6h6v6M3 10l9-6 9 6"/>',
     '月度回访': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 13h8M8 17h5M8 3v4M16 3v4"/>',
@@ -375,15 +376,15 @@ function adminView(){
   // 2026-10-29 菜单从 15 项并成 11 项：改期·请假、老师排课申请、反馈审批、学生留言、跟进记录 → 「待处理」的五个页签；
   // 链接与权限、数据备份 → 「链接与备份」；月度回访 改名「月度家长反馈」。每页里面的功能原样搬过去
   const todoN = todoTabs().reduce((a, t) => a + (t[2] || 0), 0);
-  const stuGrp = ['学生',[['students','学生档案'],['reviews','月度家长反馈'],['apply','升学与出愿'],['schools','院校库'],['checks','通关点检']]];
+  const stuGrp = ['学生',[['students','学生档案'],['reviews','月度家长反馈'],['apply','升学与出愿'],['schools','院校库'],['checks','通关点检'],...(typeof pgArt==='function' ? [['art','作品评估']] : [])]];
   const items = isTop()
     ? [['日常',[['overview','总览'],['calendar','课表与排课'],['todo','待处理',todoN]]], stuGrp,
        ['管理',[['teachers','老师档案'],['payroll','课时与工资'],['sys','链接与备份'],['log','改动记录']]]]
     : [['日常',[['overview','总览'],['calendar','课表与排课'],['todo','待处理',todoN]]], stuGrp];
   const nav = items.map(([g,list]) => `<div class="grp">${g}</div>` + list.map(([k,t,n]) =>
     `<button class="nav ${S.page===k || (k==='students' && S.page==='student')?'on':''}" data-act="page" data-v="${k}">${navIcon(t)}<span>${t}</span>${n?`<span class="cnt">${n}</span>`:''}</button>`).join('')).join('');
-  const P = {todo:pgTodo, sys:pgSys, log:typeof pgLog==='function' ? pgLog : pgOverview, checks:pgChecks, overview:pgOverview, calendar:pgCalendar, apply:pgApply2, reviews:pgReviews, students:pgStudents, student:pgStudent, teachers:pgTeachers, payroll:pgPayroll, schools:pgSchools};
-  const page = (isTop() || ['overview','calendar','todo','students','student','checks','apply','schools','reviews'].includes(S.page)) ? (P[S.page]||pgOverview) : pgOverview;
+  const P = {todo:pgTodo, sys:pgSys, log:typeof pgLog==='function' ? pgLog : pgOverview, checks:pgChecks, overview:pgOverview, calendar:pgCalendar, apply:pgApply2, reviews:pgReviews, students:pgStudents, student:pgStudent, teachers:pgTeachers, payroll:pgPayroll, schools:pgSchools, ...(typeof pgArt==='function' ? {art:pgArt} : {})};
+  const page = (isTop() || ['overview','calendar','todo','students','student','checks','apply','schools','reviews','art'].includes(S.page)) ? (P[S.page]||pgOverview) : pgOverview;
   return `<div class="layout"><nav class="side" aria-label="教务导航">${nav}</nav><main class="main">${page()}</main></div>`;
 }
 const scopeNote = () => !isTop() ? `<div class="scope">你负责 ${DB.students.length} 位学生，只显示他们的资料。</div>` : '';
@@ -801,8 +802,8 @@ function phoneView(){
   if (me.role==='teacher'){
     const t = tea(me.teacher_id);
     const n = needFb().length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length;
-    tabs = [['a','课表'],['b','我的学生'],['c','反馈·批改',n],['f','通关点检'],['d','我的']];
-    body = ({a:tSchedule,b:tStudents,c:tWrite,d:tMe,f:tChecks}[S.tab] || tSchedule)(t);
+    tabs = [['a','课表'],['b','我的学生'],['c','反馈·批改',n],['f','通关点检'],...(typeof pgArt==='function' ? [['g','作品评估']] : []),['d','我的']];
+    body = S.tab==='g' && typeof pgArt==='function' ? pgArt() : ({a:tSchedule,b:tStudents,c:tWrite,d:tMe,f:tChecks}[S.tab] || tSchedule)(t);
   } else if (me.role==='student'){
     const s = stu(me.student_id);
     tabs = sTabs(s); body = sView(s);   // 学生端在 student.js

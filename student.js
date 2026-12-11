@@ -17,9 +17,10 @@ const sUnConfirm = s => fbOfS(s.id).filter(f => !f.confirm);
 const sSelfDue = s => !reviewOf(s.id, TODAY.slice(0,7))?.self_eval && +TODAY.slice(8,10) >= 20;   // 每月 20 号以后提醒写自评
 function sTabs(s){
   if (PRO()) return [['a','首页'],['b','课表'],['c','作业'],['d','上课记录'],...(ckListsOf(s.id).length ? [['f','通关']] : []),['e','档案']];
-  return [['a','首页'],['b','课表'],['c','作业',sUnHw(s).length],['d','上课记录',sUnConfirm(s).length],...(ckListsOf(s.id).length ? [['f','通关']] : []),['e','我的',sSelfDue(s)?1:0]];
+  // 2026-12-11：学生多一栏「AI 看画」（家长没有）
+  return [['a','首页'],['b','课表'],['c','作业',sUnHw(s).length],['d','上课记录',sUnConfirm(s).length],...(ckListsOf(s.id).length ? [['f','通关']] : []),...(typeof sArt==='function' && ME().role==='student' ? [['g','AI 看画']] : []),['e','我的',sSelfDue(s)?1:0]];
 }
-function sView(s){ return ({a:sHome2, b:sSched, c:sHomework2, d:sFeedback2, e:sMine, f:sCheck}[S.tab] || sHome2)(s)
+function sView(s){ return ({a:sHome2, b:sSched, c:sHomework2, d:sFeedback2, e:sMine, f:sCheck, ...(typeof sArt==='function' && ME().role==='student' ? {g:sArt} : {})}[S.tab] || sHome2)(s)
   + (S.tab === 'e' ? '<div class="row" style="justify-content:center;margin:20px 0 4px"><button class="btn sm" data-act="logout">退出这台设备</button></div><div class="muted xs" style="text-align:center;margin-bottom:12px">在别人的手机、电脑上打开过的话，看完点这里退出</div>' : ''); }   // 2026-11-19
 
 /* ───────── 首页 ───────── */
@@ -28,7 +29,7 @@ function sHome2(s){
   return `<div class="sh-hi"><h2>${PRO() ? `${esc(s.name)}同学的学习情况` : `${greet}，${esc(s.name)}同学`}</h2><span class="muted small">${fmtMD(TODAY)}</span>${PRO() && typeof mrBtn==='function' ? `<span style="margin-left:auto">${mrBtn(s.id)}</span>` : ''}</div>
   <div class="grid2 sh-grid"><div class="sh-col">${sUp(s).length ? sNextCard(s) : ''}${sWeek(s)}${sTodo(s)}${typeof sWordCard==='function' ? sWordCard(s) : ''}</div>
     <div class="sh-col">${sCkCard(s)}${sLastFb(s)}${sCountdown(s)}
-      <section class="card"><h3 class="sh-h">${+TODAY.slice(5,7)} 月学习计划</h3>${mpView(s.id, TODAY.slice(0,7))}</section></div></div>${typeof sMsgEntry==='function' ? sMsgEntry() : ''}`;
+      <section class="card"><h3 class="sh-h">${+TODAY.slice(5,7)} 月学习计划</h3>${mpView(s.id, TODAY.slice(0,7))}</section></div></div>${typeof sArtEntry==='function' ? sArtEntry() : ''}${typeof sMsgEntry==='function' ? sMsgEntry() : ''}`;
 }
 const sUp = s => { const now = nowJST(); return lsOfS(s.id).filter(l => l.status === 'scheduled' && (l.date > TODAY || (l.date === TODAY && l.end > now))); };
 // 本周课程：今天起 7 天，一行一节
