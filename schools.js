@@ -617,6 +617,14 @@ function tgCollect(){
 
 /* ───────── Excel / CSV 读取 ───────── */
 let XLSX_1904 = false;   // 这份 Excel 用的是不是「1904 日期系统」（老的 Mac 版 Excel）：是的话日期数字要多加 1462 天
+let XLSX_MAX = 60 * 1024 * 1024;   // 一张表（或共享文字）展开后的上限
+// 读表之前先说一声（大一点的表要读好几秒，这段时间页面不动）：先让提示画出来再开始读
+async function importBusy(file){
+  if (!file || file.size < 300 * 1024) return;
+  toast('正在读表…文件大的话要等一会儿，请先不要关页面', false, 60000); document.body.classList.add('busy');
+  await new Promise(r => setTimeout(r, 60));
+}
+const importIdle = () => { document.body.classList.remove('busy'); const r = document.getElementById('toast-root'); if (r && /正在读表/.test(r.textContent)) { clearTimeout(toast.t); r.innerHTML = ''; } };
 async function readXlsx(buf){
   XLSX_1904 = false;
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
@@ -626,11 +634,13 @@ async function readXlsx(buf){
   const ents = {}; let p = dv.getUint32(eocd + 16, true);
   for (let i = 0, n = dv.getUint16(eocd + 10, true); i < n; i++){
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
-    ents[dec.decode(u8.subarray(p + 46, p + 46 + nlen))] = {method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true)};
+    ents[dec.decode(u8.subarray(p + 46, p + 46 + nlen))] = {method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), usize: dv.getUint32(p + 24, true), off: dv.getUint32(p + 42, true)};
     p += 46 + nlen + elen + clen;
   }
   const read = async name => {
     const e = ents[name]; if (!e) return null;
+    // 2026-12-11：展开以后太大的表不读（压缩后的文件可以很小：16 万行的总表只有 15MB，展开 235MB，读它页面会卡死）
+    if (e.usize > XLSX_MAX) throw new Error(`这张表太大了（展开后约 ${Math.round(e.usize / 1048576)}MB，最多 ${XLSX_MAX / 1048576}MB、大约 4 万行）。请拆成几份再导入；往年入试结果请用资料库里导出的「留学生」那份`);
     const start = e.off + 30 + dv.getUint16(e.off + 26, true) + dv.getUint16(e.off + 28, true), data = u8.subarray(start, start + e.size);
     if (e.method === 0) return dec.decode(data);
     if (typeof DecompressionStream === 'undefined') throw new Error('这个浏览器太旧，读不了 Excel，请换新版 Chrome / Edge / Safari');
@@ -660,12 +670,13 @@ async function readXlsx(buf){
   for (const row of tags(xml(sh), 'row')) {
     const arr = [];
     for (const c of tags(row, 'c')) {
-      const t = c.getAttribute('t'), v = tags(c, 'v')[0]?.textContent ?? '';
+      const t = c.getAttribute('t'); let v = '', hasF = false;
+      for (const ch of c.children) { if (ch.localName === 'v') v = ch.textContent; else if (ch.localName === 'f') hasF = true; }   // <v>、<f> 都是这一格的直接下一层：不用整格搜（大表快不少）
       let val = v;
       if (t === 's') val = shared[+v] ?? '';
       else if (t === 'inlineStr') val = [...tags(c, 't')].map(x => x.textContent).join('');
       else if (t === 'n' || !t) val = v === '' ? '' : {num: v};
-      if (v === '' && t !== 'inlineStr' && tags(c, 'f').length) arr.fx = 1;   // 有公式、文件里没存计算结果：读出来是空的（往年入试结果导入时当坏行；院校库导入照旧）
+      if (v === '' && t !== 'inlineStr' && hasF) arr.fx = 1;   // 有公式、文件里没存计算结果：读出来是空的（往年入试结果导入时当坏行；院校库导入照旧）
       arr[colIdx(c.getAttribute('r') || 'A1')] = val;
     }
     arr.n = +row.getAttribute('r') || 0;   // 原表第几行（Excel 不存空行，按顺序数会对不上）
@@ -916,9 +927,11 @@ function mixHtml(p, text){
 let IMPORT_PENDING = null;
 async function progImportFile(file){
   try {
+    if (file.size > 20 * 1024 * 1024) { toast(`这个文件太大（${(file.size / 1048576).toFixed(1)}MB），最多 20MB。请拆成几份再导入`, true, 8000); return; }   // 2026-12-11：以前没有上限
     const isCsv = /\.csv$/i.test(file.name); if (isCsv) XLSX_1904 = false;
-    const rows = isCsv ? readCsv(await file.text()) : await readXlsx(await file.arrayBuffer());
-    const {list, warn, mix} = rowsToPrograms(rows);
+    await importBusy(file);
+    let rows, list, warn, mix;
+    try { rows = isCsv ? readCsv(await file.text()) : await readXlsx(await file.arrayBuffer()); ({list, warn, mix} = rowsToPrograms(rows)); } finally { importIdle(); }
     if (!list.length) { toast(warn.length ? '表里没有可以导入的内容（' + warn[0] + '）' : '表里没有可以导入的内容', true); return; }
     // 2026-11-25：导入前把院校库重新读一遍（页面开了很久的话，手里的可能是旧的）。读不出来就不导入——
     //   不然已有的专业会被算成「新增」，而且「空着就保留」的校内分类、校内顺序、文理艺会被清掉

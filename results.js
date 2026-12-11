@@ -172,10 +172,13 @@ async function resImportFile(file){
   try {
     if (file.size > RES_FILE_MAX) { toast(`这个文件太大（${(file.size / 1048576).toFixed(1)}MB），最多 15MB。请用资料库里导出的「留学生」那份`, true, 8000); return; }
     const isCsv = /\.csv$/i.test(file.name); if (isCsv && typeof XLSX_1904 !== 'undefined') XLSX_1904 = false;
-    let rows;
-    if (isCsv) { try { rows = resCsv(await file.text()); } catch (e) { toast(e.message, true, 10000); return; } }   // 引号不合规矩：整份不收
-    else rows = await readXlsx(await file.arrayBuffer());
-    const {list, bad} = resRows(rows, isCsv);
+    let rows, list, bad;
+    if (typeof importBusy === 'function') await importBusy(file);   // 2026-12-11：大表要读好几秒，先说一声
+    try {
+      if (isCsv) { try { rows = resCsv(await file.text()); } catch (e) { toast(e.message, true, 10000); return; } }   // 引号不合规矩：整份不收
+      else rows = await readXlsx(await file.arrayBuffer());
+      ({list, bad} = resRows(rows, isCsv));
+    } finally { if (typeof importIdle === 'function') importIdle(); }
     if (!list.length && !bad.length) { toast('表里没有可以导入的行', true); return; }
     let sum = null; try { sum = await rpc('exam_results_summary'); } catch (e) { if (resNoFn(e)) { toast('数据库还没有「往年入试结果」（第 79 步还没运行），先运行第 79 步再导入', true, 8000); return; } }
     const ryu = list.filter(d => d.category === '留学生');

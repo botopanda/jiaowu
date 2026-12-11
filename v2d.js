@@ -209,6 +209,7 @@ function v2ScInfo(school){
 }
 const v2Uniq = ps => new Set(ps.map(p => [p.school, p.level, p.faculty, p.dept].join('|'))).size;   // 同一个专业的不同年度只算一个
 function v2ProgList(){
+  if (S.v2scAll != null && S.v2scAllSig !== v2ScSig()) S.v2scAll = undefined;   // 搜索词变了：「全部展开 / 收起」不再算数（放在最前面：按截止日平铺、没有结果这些提前返回的情况也要清掉）
   progCap(0);   // 先对一下条件、排序变没变（变了，平铺的列表就回到先画 400 张；progCap 在 schools.js）
   if (!PROG.length) return `<div class="v2-empty big">院校库还是空的。点右上角「下载 Excel 模板」，填好后「导入 Excel」；也可以「添加专业」一个个录。</div>`;
   const list = progFiltered();
@@ -280,11 +281,14 @@ function v2ScFill(d){
 document.addEventListener('click', e => { const sm = e.target.closest?.('.v2-scblk > summary'); if (sm && !sm.parentElement.open) v2ScFill(sm.parentElement); }, true);
 document.addEventListener('toggle', e => { if (e.target.matches?.('.v2-scblk') && e.target.open) v2ScFill(e.target); }, true);
 const v2ScRedraw = () => { const box = document.getElementById('pg-list'); if (box) { box.innerHTML = progList(); labelTables(); } };
+// 2026-12-11：点过「全部展开 / 全部收起」以后，搜索词一变就不再算数（以前一直记着：全部展开以后每敲一个字都把几千张卡片重画一遍）。
+//   换下拉筛选、换排序时照旧保持（那是点一下画一次，不是每敲一个字画一次；而且全部展开着换「学生情况」逐个对比是常用的看法）
+const v2ScSig = () => [PF.q, typeof PROG_DEEP !== 'undefined' && PROG_DEEP ? 'deep' : ''].map(x => x || '').join('|');   // 「连要求、备注一起搜」也算搜索变了
 document.addEventListener('change', e => { if (e.target.id === 'pf-sort'){ PF.sort = e.target.value; v2ScRedraw(); } });
 // 学校块：自己点开 / 收起的记住（筛选、换排序以后还是那样）；「全部展开 / 全部收起」
 document.addEventListener('click', e => {
   const s = e.target.closest('.v2-scblk > summary'); if (s){ (S.v2scOpen ||= {})[s.parentElement.dataset.s] = !s.parentElement.open; return; }
-  const a = e.target.closest('[data-act="v2-sc-all"]'); if (a){ S.v2scAll = a.dataset.v === '1'; S.v2scOpen = {}; v2ScRedraw(); }
+  const a = e.target.closest('[data-act="v2-sc-all"]'); if (a){ S.v2scAll = a.dataset.v === '1'; S.v2scAllSig = v2ScSig(); S.v2scOpen = {}; v2ScRedraw(); }
   const t = e.target.closest('[data-act="v2-sc-trk"]'); if (t){ PF.track = t.dataset.v; PF.art = ''; PF.sub = ''; render(); return; }   // 整页重画：选了「艺术」下面要多出一排细分
   const ar = e.target.closest('[data-act="v2-sc-art"]'); if (ar){ PF.art = ar.dataset.v; PF.sub = ''; document.querySelectorAll('[data-act="v2-sc-art"]').forEach(b => b.classList.toggle('on', b === ar));
     const old = document.querySelector('.v2-scsub'), row = v2ScSubRow(); if (old) old.outerHTML = row; else if (row) ar.closest('.v2-scart').insertAdjacentHTML('afterend', row);   // 细分方向那一排换成这一类的（不整页重画，滚动位置、搜索框都不动）
