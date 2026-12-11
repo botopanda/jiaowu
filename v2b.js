@@ -67,11 +67,17 @@ function v2RecCards(s, mode){   // mode：'student' / 'parent' / 'admin'
     const tag = mode === 'parent' ? '' : !f.confirm ? (stu_ ? '<span class="tag blue">等你确认</span>' : '<span class="tag mute">学生没确认</span>')
       : mode === 'admin' ? `<span class="tag ${f.confirm === '不满意' ? 'seal' : 'ok'}">学生：${esc(f.confirm)}</span>` : `<span class="tag ${f.confirm === '不满意' ? 'seal' : 'ok'}">上了 · ${esc(f.confirm)}</span>`;
     const st = mode === 'admin' ? `<span class="tag ${f.status === 'approved' ? 'ok' : 'warn'}">${f.status === 'approved' ? '家长可见' : '待审批'}</span>` : '';
-    return `<article class="v2-rec ${!f.confirm && stu_ ? 'hot' : ''}" style="--hc:${hue(c.subject)}"><div class="v2-rech"><b>${v2Wd(l.date)} ${esc(c.subject)}</b><span class="muted xs">${esc(tName(c.teacher_id))}</span><span class="v2-rect">${st}${tag}</span></div>
-      <p class="v2-say1">${esc(f.content || '')}</p>
-      ${open ? `<div class="fb">${tagRow(f)}<div class="sec"><b>课堂表现</b><p>${esc(f.perf || '—')}</p></div><div class="sec"><b>课后作业</b><p>${esc(f.hw || '—')}</p></div></div>` : ''}
-      ${fileList(f.id, 'note', '上课笔记')}${fileList(f.id, 'hwref', '作业图片')}
-      <div class="row"><button type="button" class="v2-link" data-act="v2-rec-open" data-v="${open ? '' : f.id}">${open ? '收起' : '看课堂表现和作业 ›'}</button></div>
+    // 一节一行：日期 | 老师的话（两行以内）＋科目·老师＋标签 | 小图 | 看详情；点开以后这一行加一圈边框，下面放课堂表现、作业和全部文件
+    const fs = [...filesOf(f.id, 'note'), ...filesOf(f.id, 'hwref')], ims = fs.filter(isImg), more = fs.length - Math.min(3, ims.length);
+    const mini = fs.length ? `<span class="v2-recth" aria-hidden="true">${ims.slice(0, 3).map(x => `<img src="${fileUrl(x)}" alt="" loading="lazy">`).join('')}${more > 0 ? `<i>+${more}</i>` : ''}</span>` : '<span class="v2-recth"></span>';
+    const [dmd, dwd] = v2Wd(l.date).split(' ');
+    return `<article class="v2-rec ${open ? 'open' : ''} ${!f.confirm && stu_ ? 'hot' : ''}" style="--hc:${hue(c.subject)}">
+      <div class="v2-recrow"><button type="button" class="v2-recd" data-act="v2-rec-open" data-v="${open ? '' : f.id}"><b>${esc(dmd)}</b><span>${esc(dwd || '')}</span></button>
+        <button type="button" class="v2-rectt" data-act="v2-rec-open" data-v="${open ? '' : f.id}"><span class="v2-say1">${esc(f.content || '（老师没写这节课的内容）')}</span><small>${esc(c.subject)} · ${esc(tName(c.teacher_id))}</small></button>
+        <span class="v2-rect">${st}${tag}</span>${mini}
+        <button type="button" class="v2-link" data-act="v2-rec-open" data-v="${open ? '' : f.id}">${open ? '收起' : '看详情 ›'}</button></div>
+      ${open ? `<div class="v2-recmore"><div class="fb">${tagRow(f)}<div class="sec"><b>课堂表现</b><p>${esc(f.perf || '—')}</p></div><div class="sec"><b>课后作业</b><p>${esc(f.hw || '—')}</p></div></div>
+        ${fileList(f.id, 'note', '上课笔记')}${fileList(f.id, 'hwref', '作业图片')}</div>` : ''}
       ${stu_ && !f.confirm ? `<div class="v2-rate"><span class="muted xs">这节课上得怎么样？（只给教务看）</span><button class="btn sm" data-act="confirm" data-v="${f.id}|满意">满意</button><button class="btn sm" data-act="confirm" data-v="${f.id}|不满意">不满意</button></div>` : ''}</article>`; };
   let last = '', out = '';
   list.forEach(f => { const m = L(f.lesson_id).date.slice(0, 7); if (m !== last){ out += `<div class="v2-recm">${ymLabel(m)}</div>`; last = m; } out += card(f); });
@@ -136,7 +142,27 @@ function v2HwCols(s, ro){
       ${f.hw_note ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}</div>`; };
   const col = (t, cls, xs, empty, extra = '', n = xs.length) => `<section class="v2-col"><div class="v2-colh ${cls}"><b>${t}</b><span>${n}</span></div>${xs.length ? xs.map(item).join('') : extra ? '' : `<div class="v2-empty">${empty}</div>`}${extra}</section>`;
   const late = G.late.length ? `<div class="v2-sep">以前没交的 · ${G.late.length} 份${ro ? '' : '，可以补交'}</div>${G.late.map(item).join('')}` : '';
-  return `<div class="v2-cols">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${col('等批改', 'blue', wait, '没有等批改的')}${col('批改好了', 'ok', done, '还没有批改好的')}</div>`;
+  const waitActs = f => !ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : '';
+  return `<div class="v2-hwpage">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${v2HwList(wait, who, 'wait', waitActs)}${v2HwList(done, who, 'done')}</div>`;
+}
+// 等批改 / 批改好了：一份一行（布置的日子 | 作业＋科目·老师＋一句话 | 交的作业小图 | 看详情），点开这一行加一圈边框，下面放全部图片、批改和能做的事（acts）
+function v2HwList(xs, who, kind, acts){
+  const done = kind === 'done', head = `<div class="v2-colh ${done ? 'ok' : 'blue'}"><b>${done ? '批改好了' : '等批改'}</b><span>${xs.length}</span></div>`;
+  if (!xs.length) return `<section class="v2-hwlist ${kind}">${head}<div class="v2-empty">${done ? '还没有批改好的' : '没有等批改的'}</div></section>`;
+  let last = '', out = '';
+  // 按布置的日子从新到旧排（月份小标题才不会来回跳）
+  xs.slice().sort((a, b) => (L(b.lesson_id).date + L(b.lesson_id).start).localeCompare(L(a.lesson_id).date + L(a.lesson_id).start)).forEach(f => { const l = L(f.lesson_id), c = course(l.course_id), open = (S.v2hwOpen || '') === f.id, m = l.date.slice(0, 7);
+    if (m !== last){ out += `<div class="v2-recm">${ymLabel(m)}</div>`; last = m; }
+    const fs = filesOf(f.id, 'hw'), ims = fs.filter(isImg), more = fs.length - Math.min(3, ims.length), [dmd, dwd] = v2Wd(l.date).split(' ');
+    const mini = `<span class="v2-recth" aria-hidden="true">${ims.slice(0, 3).map(x => `<img src="${fileUrl(x)}" alt="" loading="lazy">`).join('')}${more > 0 ? `<i>+${more}</i>` : ''}</span>`;
+    const say = done ? (f.hw_fb ? ` · 批改：${esc(f.hw_fb)}` : '') : f.hw_note ? ` · ${who}说：${esc(f.hw_note)}` : fs.length ? ` · 交了 ${fs.length} 个文件` : '';
+    const tg = `data-act="v2-hw-open" data-v="${open ? '' : f.id}"`, act = open && acts ? acts(f) : '';
+    out += `<article class="v2-rec v2-hwrow ${open ? 'open' : ''}" style="--hc:${hue(c.subject)}"><div class="v2-recrow"><button type="button" class="v2-recd" ${tg}><b>${esc(dmd)}</b><span>${esc(dwd || '')}</span></button>
+      <button type="button" class="v2-rectt" ${tg}><span class="v2-say1">${esc(f.hw || '（没写作业内容）')}</span><small>${esc(c.subject)} · ${esc(tName(c.teacher_id))}${say}</small></button>
+      <span class="v2-rect"></span>${mini}<button type="button" class="v2-link" ${tg}>${open ? '收起' : '看详情 ›'}</button></div>
+      ${open ? `<div class="v2-recmore">${fileList(f.id, 'hwref', '老师给的作业图片')}${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}
+        ${f.hw_note && done ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}${act}</div>` : ''}</article>`; });   // 等批改那一行上已经写了「说：」，点开不再重复
+  return `<section class="v2-hwlist ${kind}">${head}<div class="v2-recs">${out}</div></section>`;
 }
 
 /* ═════════════ 月度家长反馈 ═════════════ */
@@ -241,6 +267,7 @@ document.addEventListener('click', e => {
     render(); window.scrollTo(0, 0);
   }
   else if (k === 'v2-rec-open'){ S.v2recOpen = v; render(); }
+  else if (k === 'v2-hw-open'){ S.v2hwOpen = v; render(); }
   else if (k === 'v2-ssub'){ S.v2ssub = v; render(); }
   else if (k === 'v2-stu-add'){ S.alPre = {d: TODAY, s: '18:00', e: '20:00', sid: v}; addLessonModal(); }
   else if (k === 'v2-pay-done'){   // 只把这位老师这个月待核对的标成已上课

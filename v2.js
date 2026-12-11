@@ -710,7 +710,8 @@ function v2PHome(s){
       <div class="muted xs v2-pnote">老师每节课后写的反馈，教务审核后发布在这里。</div></div>
       <div class="v2-hside">${v2Box('接下来', up.length ? `<div class="v2-dots">${up.slice(0, 5).map(l => { const c = course(l.course_id); return `<div style="--hc:${hue(c.subject)}"><i></i><b>${v2Day(l.date)} ${l.start}</b><span>${esc(c.subject)} · ${esc(tName(c.teacher_id))}${v2Flag(l) ? ` · <em>${v2Flag(l)}</em>` : ''}</span></div>`; }).join('')}</div>` : '<div class="v2-empty">还没有排课</div>')}${sCountdown(s)}${sCkCard(s)}${typeof sMsgEntry === 'function' ? sMsgEntry() : ''}</div></div>`;
 }
-// 作业：要交 / 等批改 / 批改好了 三组
+// 作业：要交 / 等批改 / 批改好了 三组（2026-12-12：不再排成三列——批改好的越攒越多、另外两列是空的，很不协调；
+//   改成上面「要交」一块（卡片，学生在上面传照片、点完成），下面「等批改」「批改好了」一份一行的清单，点开看详情）
 function v2SHw(s){
   const ro = PRO(), who = ro ? '孩子' : '我';
   const G = v2HwGroups(s), wait = G.wait, done = G.done;
@@ -724,8 +725,10 @@ function v2SHw(s){
   // 2026-11-28：「要交」的数字把以前没交的也算上；有以前没交的时候，不再写「这次的都交了」
   const col = (t, cls, xs, empty, extra = '', n = xs.length) => `<section class="v2-col"><div class="v2-colh ${cls}"><b>${t}</b><span>${n}</span></div>${xs.length ? xs.map(item).join('') : extra ? '' : `<div class="v2-empty">${empty}</div>`}${extra}</section>`;
   const late = G.late.length ? `<div class="v2-sep">以前没交的 · ${G.late.length} 份${ro ? '' : '，可以补交'}</div>${G.late.map(item).join('')}` : '';
+  // 等批改：学生点开以后能「再传几张」「撤回」（课停了的不能）
+  const waitActs = f => !ro && f.hw_sub && !f.hw_fb && cOfF(f)?.active !== false ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : '';
   return v2Head('作业', ro ? '只能看' : `交了作业点「我完成了」，老师批改后会出现在「批改好了」`)
-    + `<div class="v2-cols v2-hwcols">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${col('等批改', 'blue', wait, '没有等批改的')}${col('批改好了', 'ok', done, '还没有批改好的')}</div>`;
+    + `<div class="v2-hwpage">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${v2HwList(wait, who, 'wait', waitActs)}${v2HwList(done, who, 'done')}</div>`;
 }
 
 /* ───────── 画完以后：搜索框按原来的字筛一遍 ───────── */

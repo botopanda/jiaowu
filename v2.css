@@ -280,7 +280,7 @@ body.v2 .upd-bar{border-radius:999px}
 .v2-day.today{background:var(--gold-soft)}
 .v2-dayh{font-size:12px;color:var(--muted);font-weight:700;padding:2px 4px}
 .v2-dayh b{color:var(--ink);font-size:13.5px}
-.v2-tl{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;border-left:3px solid var(--hc);background:var(--paper);border-radius:12px;padding:7px 9px;text-align:left;cursor:pointer;color:var(--ink);width:100%;min-width:0}
+.v2-tl{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:color-mix(in srgb,var(--hc) 8%,var(--paper));border-radius:12px;padding:7px 9px;text-align:left;cursor:pointer;color:var(--ink);width:100%;min-width:0}
 .v2-tl b{font-size:12.5px;font-variant-numeric:tabular-nums}
 .v2-tl .n{font-size:12.5px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .v2-tl .tags{display:flex;flex-wrap:wrap;gap:3px}
@@ -338,9 +338,17 @@ body.v2 .upd-bar{border-radius:999px}
 .v2-colh.warn span{background:var(--warns);color:var(--warn)}
 .v2-colh.blue span{background:var(--gold-soft);color:var(--gold-text)}
 .v2-colh.ok span{background:var(--oks);color:var(--ok)}
-.v2-hw{background:var(--paper);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;border-left:3px solid var(--hc);min-width:0}
+.v2-hw{background:color-mix(in srgb,var(--hc) 7%,var(--paper));border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .v2-hwm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .v2-hwt{font-weight:600;overflow-wrap:anywhere}
+/* 作业页（2026-12-12）：要交是一块（里面的作业卡片两张一排、同一排一样高），等批改、批改好了是一份一行的清单 */
+.v2-hwpage{display:flex;flex-direction:column;gap:12px}
+.v2-hwpage>.v2-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.v2-hwpage>.v2-col>.v2-colh,.v2-hwpage>.v2-col>.v2-sep,.v2-hwpage>.v2-col>.v2-empty{grid-column:1/-1}
+.v2-hwpage>.v2-col>.v2-empty{padding:6px 8px 8px;text-align:left}
+.v2-hwlist{display:flex;flex-direction:column;gap:8px}
+.v2-hwlist>.v2-colh{padding:4px 10px}
+.v2-hwlist>.v2-empty{padding:4px 10px;text-align:left}
 
 /* ───────── 屏幕窄一点：先收起左菜单（只留图标） ───────── */
 @media (max-width:1180px) and (min-width:761px){
@@ -406,13 +414,29 @@ body.v2 .upd-bar{border-radius:999px}
 .v2-now>b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;min-width:58px}
 .v2-now span b{display:block;font-size:13.5px}.v2-now small{color:var(--muted);font-size:12px}
 .v2-now.on{background:var(--gold);color:#fff}.v2-now.on small{color:rgba(255,255,255,.85)}
-.v2-recs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.v2-recm{grid-column:1/-1;font-size:12px;font-weight:800;color:var(--muted);padding:6px 4px 0}
-.v2-rec{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0;border-left:3px solid var(--hc)}
+/* 卡片（下一节课、作业、要你确认、老师的今日课）2026-12-12 起不用左边色条，改成整张带一点点科目的颜色（用户在三版小样里挑的）；课表里的小方块照旧有色条 */
+/* 上课记录：一节一行的清单（2026-12-12，原来两列卡片日期左右来回跳、高矮不一）；点开的那一行加一圈边框（颜色跟科目走） */
+.v2-recs{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper,var(--bg))}
+.v2-recm{font-size:12px;font-weight:800;color:var(--muted);padding:8px 18px;background:var(--card);border-top:1px solid var(--line)}
+.v2-recm:first-child{border-top:0}
+.v2-rec{border-top:1px solid var(--line);padding:10px 18px;min-width:0}
+.v2-recm+.v2-rec{border-top:0}
 .v2-rec.hot{background:var(--gold-soft)}
-.v2-rech{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.v2-rech b{font-size:14px}
-.v2-rect{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
-.v2-say1{margin:0;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.v2-rec.open{background:var(--card);box-shadow:inset 0 0 0 2px var(--hc);border-radius:12px;border-top-color:transparent}
+.v2-rec.open+.v2-rec{border-top-color:transparent}
+.v2-recrow{display:grid;grid-template-columns:96px minmax(0,1fr) auto auto auto;gap:6px 16px;align-items:center}
+.v2-recd,.v2-rectt{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:var(--ink);font:inherit;min-width:0}
+.v2-recd b{font-size:15px;font-variant-numeric:tabular-nums}.v2-recd span{font-size:12px;color:var(--muted);margin-left:5px}
+.v2-rectt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.v2-say1{display:block;margin:0;font-size:14.5px;font-weight:700;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v2-rec.open .v2-say1{-webkit-line-clamp:unset;display:block}
+.v2-rect{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.v2-recth{display:flex;gap:6px;align-items:center}
+.v2-recth img{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+.v2-recth i{font-style:normal;font-size:12px;color:var(--muted)}
+.v2-recrow>.v2-link{white-space:nowrap}
+.v2-recmore{margin:10px 0 4px 112px;display:flex;flex-direction:column;gap:8px}
+.v2-rec .v2-rate{margin:8px 0 2px 112px}
 .v2-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line-2);padding-top:8px}
 .v2-stabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;margin:4px 0 12px}
 .v2-stabs::-webkit-scrollbar{display:none}
@@ -435,7 +459,13 @@ body.v2 .upd-bar{border-radius:999px}
 .v2-paytbl tfoot td{border-bottom:0;background:var(--card)}
 .v2-prev .card{background:var(--card)}
 @media (max-width:760px){
-  .v2-recs{grid-template-columns:1fr}
+  .v2-rec{padding:10px 12px}
+  .v2-recrow{grid-template-columns:58px minmax(0,1fr) auto}
+  .v2-recd span{display:block;margin-left:0}
+  .v2-rect{grid-column:2/-1;justify-content:flex-start}.v2-rect:empty{display:none}
+  .v2-recth{grid-column:2/3}.v2-recth:empty{display:none}
+  .v2-recrow>.v2-link{grid-column:3;grid-row:1}
+  .v2-recmore,.v2-rec .v2-rate{margin-left:0}
   .v2-ph .v2-acts,.v2-dh .v2-acts{width:100%;margin-left:0}
   .v2-pt h2{font-size:20px}
   .v2-pay3{grid-template-columns:1fr}
@@ -633,7 +663,7 @@ body.v2[data-theme="night"] .tag.vz-late{background:#4a1f1f!important;color:#ffb
 /* ───────── 2026-11-28：老师首页「今天的课」、学生留言收成一行、课表卡片上的「写反馈」 ───────── */
 .v2-tdy{background:var(--card)}
 .v2-tyl{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
-.v2-tdr{display:flex;align-items:center;gap:10px;border-left:3px solid var(--hc,var(--gold));background:var(--paper);border-radius:12px;padding:8px 11px;min-width:0}
+.v2-tdr{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--hc,var(--gold)) 7%,var(--paper));border-radius:12px;padding:8px 11px;min-width:0}
 .v2-tdr.now{box-shadow:inset 0 0 0 1.5px var(--gold)}
 .v2-tdr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;border:0;background:none;text-align:left;padding:0;color:var(--ink);cursor:pointer;font:inherit}
 .v2-tdr .tx b{font-size:15px;font-weight:800}
@@ -681,8 +711,8 @@ body.v2[data-theme="night"] .tag.vz-late{background:#4a1f1f!important;color:#ffb
 /* ───────── 2026-11-28：学生首页重排、家长首页月报 ───────── */
 .v2-sh{display:flex;flex-direction:column;gap:10px}
 .v2-lab{font-size:12px;font-weight:800;color:var(--muted);padding:4px 4px 0;letter-spacing:.03em}
-.v2-nx{background:var(--card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;border-left:5px solid var(--hc,var(--gold))}
-.v2-nx.none{border-left:0}
+.v2-nx{background:color-mix(in srgb,var(--hc,var(--gold)) 7%,var(--paper));border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.v2-nx.none{background:var(--card)}
 .v2-nx.live{box-shadow:inset 0 0 0 2px var(--gold)}
 .v2-nx .t{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .v2-nx .t b{font-size:30px;font-weight:800;line-height:1}
@@ -691,7 +721,7 @@ body.v2[data-theme="night"] .tag.vz-late{background:#4a1f1f!important;color:#ffb
 .v2-nx .meet-wrap{display:flex}
 .v2-nx .meet-go{flex:1;justify-content:center;padding:13px;font-size:16px;font-weight:800;border-radius:14px}
 .v2-nxn .v2-link{padding:0 2px}
-.v2-hwc{background:var(--card);border-radius:18px;padding:13px 14px;display:flex;flex-direction:column;gap:8px;border-left:4px solid var(--hc,var(--gold))}
+.v2-hwc{background:color-mix(in srgb,var(--hc,var(--gold)) 7%,var(--paper));border-radius:18px;padding:13px 14px;display:flex;flex-direction:column;gap:8px}
 .v2-hwc .h{font-size:14px;font-weight:700;line-height:1.5}
 .v2-hwc .m{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .v2-hwc .r{display:flex;gap:8px}
@@ -783,10 +813,8 @@ body.v2:not([data-theme="night"]) .v2-td .li .btn.pri,body.v2:not([data-theme="n
   body.v2 .v2-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   body.v2 .v2-tabs::-webkit-scrollbar{display:none}
   body.v2 .v2-tabs > button{flex:none;white-space:nowrap}
-  /* 作业页：三栏叠成一列时，「批改好了」排在「等批改」前面（老师刚批完的最想先看到） */
-  body.v2 .v2-hwcols{display:flex;flex-direction:column}
-  body.v2 .v2-hwcols > :nth-child(2){order:3}
-  body.v2 .v2-hwcols > :nth-child(3){order:2}
+  /* 作业页：要交、等批改里的卡片一张一排 */
+  body.v2 .v2-hwpage>.v2-col{grid-template-columns:1fr}
 }
 /* 夜间模式：周课表表头「今天」的日期，亮蓝底上用深色字（以前是白字，看不清） */
 body.v2[data-theme="night"] .v2-wk-h.today b{color:#0d1b29}
