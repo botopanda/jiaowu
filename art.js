@@ -159,13 +159,13 @@ function artDetail(r){
   return `<div class="art-top"><button class="btn sm" data-act="art-back">‹ 返回</button><h2 class="art-h">${esc(artWho(r))}<small>${esc(r.level)} · ${esc(r.field)}</small></h2>
       ${staff ? `<span class="art-acts"><button class="btn sm" data-act="art-edit" ${PEEK ? 'disabled' : ''}>修改信息</button><button class="btn sm danger" data-act="art-del" ${PEEK ? 'disabled' : ''}>删除</button></span>` : ''}</div>
     ${r.target || r.note ? `<div class="art-info">${r.target ? `<div><span class="muted">目标</span>${esc(r.target)}</div>` : ''}${r.note ? `<div><span class="muted">背景</span>${artP(r.note)}</div>` : ''}</div>` : ''}
-    <section class="card art-sec"><h3>① 作品 <span class="muted small">${r.pages.length} 页</span>
+    <section class="card art-sec" ${staff && !PEEK ? 'data-drop-for="art-file"' : ''}><h3>① 作品 <span class="muted small">${r.pages.length} 页</span>
         ${staff ? `<span class="art-acts"><label class="btn sm pri ${PEEK ? 'off' : ''}" for="art-file">上传图片 / PDF</label><input type="file" id="art-file" accept="image/*,.pdf,application/pdf" multiple hidden ${PEEK ? 'disabled' : ''}>
           ${r.pages.length ? `<button class="btn sm" data-act="art-clear" ${PEEK ? 'disabled' : ''}>全部清空</button>` : ''}</span>` : ''}</h3>
       <div id="art-up" class="art-up">${esc(ART.up)}</div>
       ${r.pages.length ? `<div class="art-pages">${r.pages.map(g => `<span class="art-pg"><button data-act="art-page" data-v="${g.no}" title="${esc(g.name)}"><img src="${artUrl(g.path)}" alt="第 ${g.no} 页" loading="lazy"></button><em>${g.no}</em>
           ${staff && !PEEK ? `<button class="fdel" data-act="art-page-del" data-v="${g.id}" aria-label="删除第 ${g.no} 页">×</button>` : ''}</span>`).join('')}</div>`
-        : `<div class="empty">${staff ? '还没有作品。图片可以一次选很多张；PDF 会自动拆成一页一张图（最多 150 页）。' : '教务还没有上传作品。'}</div>`}
+        : `<div class="empty">${staff ? '还没有作品。图片可以一次选很多张，也可以直接把文件拖到这一块里；PDF 会自动拆成一页一张图（最多 150 页）。' : '教务还没有上传作品。'}</div>`}
       ${staff ? '<p class="muted xs">AI 的意见按这里的页码写。作品上有学生姓名的，会跟着图一起发给 AI。</p>' : ''}</section>
     ${staff ? `<section class="card art-sec"><h3>② 评估标准</h3>
       <details class="art-rub"><summary>现在的评估标准（${esc(r.level === '大学院' ? (/【这个专业的标准/.test(r.rubric || '') ? '大学院通用＋' + r.field : '大学院通用；「' + r.field + '」还没有单独写') : '学部通用＋' + r.field)}）</summary><div>${artP(r.rubric)}</div></details>
@@ -457,14 +457,14 @@ function sArtLoad(){
 function sArt(s){
   if (!ART.sq){ if (!ART.sqp) sArtLoad().then(() => render()); return '<h2 class="art-h">AI 看画</h2><div class="empty">正在读取…</div>'; }
   const d = ART.sq, full = d.limit > 0 && d.used >= d.limit, dr = ART.draft;
-  const head = `<h2 class="art-h">AI 看画</h2><p class="muted small">传一张自己的画，AI 帮你看哪里画得不好、怎么改。AI 的话只是参考，以老师说的为准。</p>`;
+  const head = `<h2 class="art-h">AI 看画</h2><p class="muted small">传一张自己的画，AI 帮你看哪里画得不好、怎么改。目前是测试版，AI 的点评只作参考，具体以老师的评价为准。</p>`;
   if (d.err) return head + `<div class="empty">${esc(d.err)}<br><button class="btn sm" data-act="aq-reload">再读一次</button></div>`;
   if (!d.on) return head + '<div class="empty">AI 看画暂时没有开放。有问题请联系教务老师。</div>' + d.items.map(q => artQuickItem(q)).join('');   // 以前看过的还在
   if (!d.agreed) return head + `<section class="card art-sec"><h3>用之前请先看一下</h3>
-      <ul class="art-ul"><li>你传的画会发给 AI 服务（Google、OpenAI、Anthropic 等公司的 AI）来看，看完的结果存在这里。</li><li>教务老师和教你的老师也看得到你传的画和 AI 的点评。</li>
+      <ul class="art-ul"><li>你传的画会发送给 AI 服务来看，看完的结果存在这里。</li><li>教务老师和教你的老师也看得到你传的画和 AI 的点评。</li>
         <li>请只传自己的画；画上不要有不想给别人看的个人信息。</li></ul>
       <button class="btn pri" data-act="aq-agree" ${PEEK ? 'disabled' : ''}>知道了，同意</button></section>` + d.items.map(q => artQuickItem(q)).join('');
-  return head + `<section class="card art-sec"><h3>传一张画</h3>
+  return head + `<section class="card art-sec" data-drop-for="aq-file"><h3>传一张画</h3>
       <div class="art-kinds" role="group" aria-label="画的种类">${ARTQ_KINDS.map(k => `<button type="button" class="${(dr.qkind || '素描') === k ? 'on' : ''}" data-act="aq-kind" data-v="${k}" ${PEEK ? 'disabled' : ''}>${k}</button>`).join('')}</div>
       <label class="art-lab" for="aq-ask">有特别想问的吗？（可以不写）</label><input type="text" id="aq-ask" maxlength="500" value="${esc(dr.qask || '')}" placeholder="例：手的比例对不对？暗部是不是太黑了？" ${PEEK ? 'disabled' : ''}>
       <div class="row art-row"><label class="btn pri ${full || ART.sqBusy || PEEK ? 'off' : ''}" for="aq-file">${ART.sqBusy ? esc(ART.sqBusy) : '选一张画'}</label><input type="file" id="aq-file" accept="image/*" hidden ${full || ART.sqBusy || PEEK ? 'disabled' : ''}>

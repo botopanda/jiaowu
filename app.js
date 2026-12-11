@@ -1494,3 +1494,67 @@ document.addEventListener('app-ready', async function start(){
 document.addEventListener('input', e => { const t = e.target; if (t && t.classList && t.classList.contains('hw-note') && /^hw-/.test(t.id || '')) (S.hwNote ??= {})[t.id.slice(3)] = t.value; });
 // 已经算交了、但那句话还没存上的作业：在卡片上留着输入框和一个「交给老师」的按钮
 const hwNoteLeft = f => S.hwNote && S.hwNote[f.id] != null && S.hwNote[f.id] !== (f.hw_note || '') ? `<div class="row"><input type="text" id="hw-${f.id}" class="hw-note" style="flex:1;margin:0" value="${esc(S.hwNote[f.id])}" maxlength="200"><button class="btn pri sm" data-act="hw-done" data-v="${f.id}">把这句话交给老师</button></div>` : '';
+/* ───────── 把文件拖进来上传 ─────────
+   不用每个地方单独写：页面上每个选文件的框（input type=file），它的「上传 / 导入」按钮（label for=…）、包着它的 label、
+   以及写了 data-drop-for="框的 id" 的整块区域，拖着文件时都会亮起来；放上去＝替你选好这些文件，后面照「点按钮选文件」那一套走。
+   打开了弹窗时，只认弹窗里的。放到别处不会把文件在浏览器里打开，只提示放到亮起来的地方。 */
+const DROP = {map: null, at: 0};
+const dropHasFiles = e => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
+function dropTargets(){
+  const out = [], modal = document.querySelector('#modal-root .modal');
+  (modal || document).querySelectorAll('input[type="file"]').forEach(inp => {
+    if (inp.disabled) return;
+    const els = new Set();
+    if (inp.id) (modal || document).querySelectorAll(`label[for="${CSS.escape(inp.id)}"], [data-drop-for="${CSS.escape(inp.id)}"]`).forEach(el => els.add(el));
+    const wrap = inp.closest('label'); if (wrap) els.add(wrap);
+    els.forEach(el => { if (el.getClientRects().length) out.push([el, inp]); });
+  });
+  return out;
+}
+function dropMark(on){
+  document.querySelectorAll('[data-drop-on]').forEach(el => { el.removeAttribute('data-drop-on'); el.classList.remove('drop-hot'); });
+  DROP.map = on ? new Map() : null; DROP.at = Date.now();
+  if (on) dropTargets().forEach(([el, inp]) => { el.setAttribute('data-drop-on', ''); DROP.map.set(el, inp); });
+  document.body.classList.toggle('dragging-files', !!on);
+}
+// 这个框收什么文件，说成人话（「图片、PDF」「Excel、CSV」）
+function dropKinds(acc){
+  const m = {'image/*': '图片', '.pdf': 'PDF', 'application/pdf': 'PDF', '.xlsx': 'Excel', '.xls': 'Excel', '.csv': 'CSV'};
+  return [...new Set(String(acc || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean).map(x => m[x] || x))].join('、');
+}
+function dropAccept(inp, f){
+  const acc = String(inp.accept || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean); if (!acc.length) return true;
+  const name = String(f.name || '').toLowerCase(), type = String(f.type || '').toLowerCase();
+  return acc.some(a => a.startsWith('.') ? name.endsWith(a) : a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a);
+}
+function dropInto(inp, files){
+  let ok = files.filter(f => dropAccept(inp, f)); const bad = files.length - ok.length;
+  if (!ok.length) { toast(`文件格式不对，这里只收${dropKinds(inp.accept) || '规定格式的文件'}`, true); return; }
+  if (!inp.multiple && ok.length > 1) { ok = ok.slice(0, 1); toast('这里一次只能放一个文件，先放了第一个', true, 6000); }
+  else if (bad) toast(`有 ${bad} 个文件格式不对，没有放进去（这里只收${dropKinds(inp.accept)}）`, true, 6000);
+  try { const dt = new DataTransfer(); ok.forEach(f => dt.items.add(f)); inp.files = dt.files; }
+  catch(e) { toast('这个浏览器不支持把文件拖进来，请点按钮选文件', true); return; }
+  inp.dispatchEvent(new Event('change', {bubbles: true}));
+}
+window.addEventListener('dragenter', e => { if (dropHasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragover', e => {
+  if (!dropHasFiles(e)) return;
+  e.preventDefault();
+  if (!DROP.map || Date.now() - DROP.at > 800) dropMark(true);   // 拖的时候页面可能刷新过：隔一会儿重新找一遍能放的地方
+  const t = e.target && e.target.closest ? e.target.closest('[data-drop-on]') : null;
+  document.querySelectorAll('.drop-hot').forEach(x => { if (x !== t) x.classList.remove('drop-hot'); });
+  if (t) t.classList.add('drop-hot');
+  e.dataTransfer.dropEffect = t ? 'copy' : 'none';
+});
+window.addEventListener('dragleave', e => { if (dropHasFiles(e) && !e.relatedTarget) dropMark(false); });   // 拖出了窗口
+window.addEventListener('drop', e => {
+  if (!dropHasFiles(e)) return;
+  e.preventDefault();
+  if (!DROP.map) dropMark(true);
+  const t = e.target && e.target.closest ? e.target.closest('[data-drop-on]') : null, inp = t && DROP.map ? DROP.map.get(t) : null, has = DROP.map && DROP.map.size;
+  dropMark(false);
+  const files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+  if (!files.length) return;
+  if (!inp) { toast(has ? '请把文件拖到亮起来的「上传 / 导入」那里再松手' : '这一页没有可以放文件的地方', true); return; }
+  dropInto(inp, files);
+});

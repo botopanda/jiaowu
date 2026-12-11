@@ -1347,3 +1347,10 @@ label.btn.off{opacity:.5;pointer-events:none}
   .art-chip.ok{background:#173524;color:#8fdcab}.art-chip.bad{background:#3d1c19;color:#f4a79e}.art-chip.mid{background:#3a2c0e;color:#f1c46b}.art-chip.run{background:#1a2748;color:#93adff}
   .art-warn{background:#3a2c0e;color:#f1c46b}.art-wait{background:#1a2748;color:#93adff}
 }
+
+/* 把文件拖进来：拖着文件时，能放的地方亮起虚线框，指到的那一个变实线；整块区域上写「松手就上传」 */
+body.dragging-files [data-drop-on]{outline:2px dashed var(--gold);outline-offset:3px}
+body.dragging-files [data-drop-on].drop-hot{outline-style:solid}
+body.dragging-files [data-drop-for][data-drop-on]{position:relative}
+body.dragging-files [data-drop-for][data-drop-on]::after{content:'松手就上传';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--gold-text);background:color-mix(in srgb,var(--gold-soft) 82%,transparent);border-radius:inherit;pointer-events:none;z-index:2}
+body.dragging-files [data-drop-for][data-drop-on].drop-hot::after{background:color-mix(in srgb,var(--gold-soft) 94%,transparent)}
