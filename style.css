@@ -1330,6 +1330,21 @@ table.pg-res-t td.num{white-space:nowrap}
 .art-qbody{flex:1;min-width:0}
 .art-qbody p{margin:6px 0;line-height:1.8;font-size:13.5px}
 .art-qbody h4{margin:12px 0 4px;font-size:13px}
+/* 外部链接：一行一个，点开看记录 */
+.art-gls{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.art-gl+.art-gl{border-top:1px solid var(--line)}
+.art-gl.on{box-shadow:inset 0 0 0 2px var(--gold);border-radius:14px}
+.art-glr{display:grid;grid-template-columns:minmax(0,1fr) 112px 150px auto;gap:12px;align-items:center;padding:10px 14px}
+.art-gln{display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px 0;text-align:left;cursor:pointer;color:var(--ink);font:inherit;min-width:0}
+.art-gln b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.art-gln .art-chip{flex:none}
+.art-glx{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.art-gla{gap:6px;flex-wrap:nowrap;justify-content:flex-end}
+.art-glb{padding:4px 14px 14px}
+.art-glset .art-lims{margin-bottom:6px}
+.art-glset select{margin-left:8px}
+.art-glset .art-ta{min-height:232px;margin-bottom:12px}
+.art-glb .art-q:last-child{margin-bottom:0}
 label.btn.off{opacity:.5;pointer-events:none}
 #aq-ask{display:block;width:100%;box-sizing:border-box}
 /* 学生首页上的入口：样子和留言入口一样，名字单独起（别的地方按 .msg-entry 找留言入口） */
@@ -1339,7 +1354,10 @@ label.btn.off{opacity:.5;pointer-events:none}
   .art-list{grid-template-columns:1fr}
   .art-scores>div{grid-template-columns:1fr 70px 2em}
   .art-scores small{grid-column:1/-1}
-  .art-q{flex-direction:column}
+  .art-q{flex-direction:column;align-items:stretch}
+  .art-glr{grid-template-columns:auto 1fr;gap:4px 14px}
+  .art-gln,.art-gla{grid-column:1/-1}
+  .art-gla{justify-content:flex-start;padding-top:6px}
   .art-qimg,.art-qimg img{width:100%;height:auto;max-height:260px;flex:none}
   .art-acts{margin-left:0}
 }

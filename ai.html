@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>AI 看画</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<meta name="theme-color" content="#ffffff">
+<script>if (location.protocol === 'http:' && location.hostname.endsWith('standardpics.jp')) location.replace('https://' + location.host + location.pathname + location.search);</script>
+<style>
+/* AI 看画的外部页面：给没有教务账号的人用（教务发的链接 ai.html?g=…）。颜色和零件沿用 style.css、v2.css，这里只写这一页自己的排版 */
+body{margin:0;background:#fff;color:#37352f;font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.center{max-width:440px;margin:14vh auto;text-align:center;padding:0 16px}
+.g-page{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+.g-page h1{margin:0 0 6px;font-size:26px;font-weight:800;letter-spacing:.01em}
+.g-page .g-sub{margin:0 0 22px;color:var(--muted);line-height:1.8;font-size:14px}
+body.v2 .g-card{padding:20px;margin-bottom:22px;display:grid;gap:16px}
+.g-card h2{margin:0;font-size:16px;font-weight:800}
+.g-f{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+body.v2 .g-f input[type=text]{padding:11px 14px;font-size:16px;color:var(--ink);width:100%}
+.g-ul{margin:0;padding-left:1.3em;line-height:1.9;font-size:13.5px;color:var(--muted)}
+body.v2 .btn.g-big{justify-content:center;font-size:16px;padding:13px 24px;width:100%;min-height:50px}
+body.v2 .btn.g-big.off{opacity:.55;pointer-events:none}
+.g-pick{position:relative}
+.g-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}   /* 不用 hidden：有的手机微信点了没反应 */
+.g-file:focus-visible+.g-big{outline:2px solid var(--gold);outline-offset:3px}
+.g-img{border:0;padding:0;background:none;cursor:zoom-in}
+.g-light{position:fixed;inset:0;z-index:50;background:rgba(15,15,15,.86);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out;outline:0}
+.g-light img{max-width:100%;max-height:100%;object-fit:contain}
+.g-left{margin:0;text-align:center;font-size:13px;color:var(--muted)}
+.g-page .art-kinds button{padding:8px 15px;font-size:14px}
+.g-page h2.g-h{margin:0 0 12px;font-size:16px;font-weight:800}
+.g-note{margin:0;line-height:1.8}
+.g-foot{margin-top:34px;color:var(--muted);font-size:12.5px;line-height:1.8;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><h2>AI 看画</h2><p>加载中…</p></div></div>
+<div id="toast-root"></div>
+<script>
+// 和首页一样：先读「当前版本号」（不走缓存），再按这个版本加载样式和脚本。这一页只加载 guest.js，不加载教务系统本体
+(function(){
+  function fail(){ document.getElementById('app').innerHTML = '<div class="center"><h2>暂时打不开</h2><p>网络不太稳定，请稍后刷新再试。</p><p><button onclick="location.reload()">刷新</button></p></div>'; }
+  var done = false, late = setTimeout(function(){ if (!done) { done = true; fail(); } }, 20000);   // 等了 20 秒还没读到：给一个「刷新」，不一直转
+  fetch('version.txt?t=' + Date.now(), {cache: 'no-store'}).then(function(r){ return r.ok ? r.text() : null; }).then(function(t){
+    if (done) return; done = true; clearTimeout(late);
+    if (t === null) { fail(); return; }
+    var v = t.split(String.fromCharCode(10))[0].trim() || 'x';
+    ['style.css', 'v2.css'].forEach(function(f){ var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f + '?v=' + v; document.head.insertBefore(l, document.querySelector('style')); });
+    document.body.className = 'v2'; document.body.dataset.theme = 'notion';
+    var s = document.createElement('script'); s.src = 'guest.js?v=' + v; s.onerror = fail; document.body.appendChild(s);
+  }).catch(function(){ if (!done) { done = true; clearTimeout(late); fail(); } });
+})();
+</script>
+</body>
+</html>

@@ -1,13 +1,14 @@
 /* ══════════════════════════════════════════════════════════════
-   作品评估（教务 / 任课老师）＋ AI 看画（学生）＋ 几家 AI 的开关。数据库第 82 步，小程序 art-review。
+   作品评估（教务 / 任课老师）＋ AI 看画（学生）＋ 外部链接 ＋ 几家 AI 的开关。数据库第 82、83 步，小程序 art-review。
    · 作品评估：教务新建一份评估 → 上传作品（图片直接传；PDF 在浏览器里拆成一页一张图再传）→ 写这次的评估标准 →
      AI 初评（开着的几家各评各的，在后台评，页面隔一会儿自己看好了没有）→ 老师点评 → 最终评估（把初评和老师点评合起来）。
      任课老师只看得到自己在教的学生的评估，可以写老师点评。
    · AI 看画：学生传一张画，AI 指出哪里画得不好、怎么改。教务、任课老师在「学生的 AI 看画」里看得到。
+   · 外部链接（教务·管理）：给没有账号的人发一个链接，对方点开 ai.html 就能传画让 AI 看；每个链接定张数和期限，记录在这里看。
    · AI 设置：哪几家开着、各做什么、学生每天几张——教务·管理改；加一家 / 换型号只有总管理能改。
    依赖 app.js 里的工具和数据（rpc、toast、openModal、esc、DB…）。
    ══════════════════════════════════════════════════════════════ */
-const ART = {data: null, p: null, sqp: null, bk: '', err: '', view: 'list', tab: 'reviews', cur: null, curTab: '', timer: 0, up: '', draft: {}, set: null, setKey: '学部', qsid: '', qdata: null, sq: null, sqBusy: ''};
+const ART = {data: null, p: null, sqp: null, bk: '', err: '', view: 'list', tab: 'reviews', cur: null, curTab: '', timer: 0, up: '', draft: {}, set: null, setKey: '学部', qsid: '', qdata: null, sq: null, sqBusy: '', gl: null, glp: null, glErr: '', glOpen: '', glItems: null, glSet: false};
 const ART_FIELDS = ['纯艺', '设计', '动漫', '映像', '服装'];
 const ARTQ_KINDS = ['素描', '速写', '色彩', '构成', '板绘', '漫画 / 插画', '其他'];
 const ART_FOCUS = {find: '找问题', advise: '改进建议', both: '都做'};
@@ -43,7 +44,7 @@ const artSeq = () => ART.seq || 0;
 function artBookCheck(){
   if (ART.bk === artBook()) return;
   clearTimeout(ART.timer); ART.timer = 0;
-  Object.assign(ART, {bk: artBook(), seq: artSeq() + 1, data: null, err: '', view: 'list', cur: null, curTab: '', set: null, qsid: '', qdata: null, p: null});
+  Object.assign(ART, {bk: artBook(), seq: artSeq() + 1, data: null, err: '', view: 'list', cur: null, curTab: '', set: null, qsid: '', qdata: null, p: null, gl: null, glp: null, glErr: '', glOpen: '', glItems: null, glSet: false}); delete ART.draft.gl;
 }
 // 同一时间只读一次：正在读的时候再来要，拿到的是同一次（以前会让页面一直重画、卡住）
 function artLoad(){
@@ -106,11 +107,11 @@ function pgArt(){
     return `<h2 class="art-h">作品评估</h2><div class="empty">${ART.err ? `${esc(ART.err)}<br><button class="btn sm" data-act="art-retry">再读一次</button>` : '正在读取…'}</div>`; }
   if (ART.view === 'detail' && ART.cur) { if (!ART.timer && artRunning(ART.cur)) setTimeout(() => { if (!ART.timer) artWatch(); }, 0); return artDetail(ART.cur); }
   if (ART.view === 'set' && isTop()) return artSet();
-  const d = ART.data, tabs = [['reviews', '作品评估'], ['quick', '学生的 AI 看画']];
+  const d = ART.data, tabs = [['reviews', '作品评估'], ['quick', '学生的 AI 看画'], ...(isTop() ? [['links', '外部链接']] : [])];
   return `<div class="art-top"><h2 class="art-h">作品评估</h2><span class="art-acts">
       ${artStaff() ? `<button class="btn pri" data-act="art-new" ${PEEK ? 'disabled' : ''}>新建评估</button>` : ''}${isTop() ? `<button class="btn" data-act="art-set">AI 设置</button>` : ''}</span></div>
     <div class="art-tabs">${tabs.map(([k, t]) => `<button class="${ART.tab === k ? 'on' : ''}" data-act="art-tab" data-v="${k}">${t}</button>`).join('')}</div>
-    ${ART.tab === 'quick' ? artQuickAdmin() : artList(d)}`;
+    ${ART.tab === 'quick' ? artQuickAdmin() : ART.tab === 'links' && isTop() ? artLinks() : artList(d)}`;
 }
 function artChips(r){
   const f = r.first || [], st = {ok: 'ok', failed: 'bad', queued: 'run', running: 'run'}, cn = {ok: '评好了', failed: '没成功', queued: '评估中', running: '评估中'};
@@ -395,7 +396,7 @@ function artSet(){
   const ck = (i, f, lab) => `<label class="art-ck"><input type="checkbox" data-art-p="${i}" data-f="${f}" ${c.providers[i][f] ? 'checked' : ''} ${PEEK ? 'disabled' : ''}>${lab}</label>`;
   return `<div class="art-top"><button class="btn sm" data-act="art-back">‹ 返回</button><h2 class="art-h">AI 设置</h2></div>
     <section class="card art-sec"><h3>用哪几家 AI</h3>
-      <p class="muted small">哪家的额度用完了，把它的开关关掉就行，别的几家照常用。「最终评估」「学生看画」用的是勾了的第一家（从上往下数）。${own ? '' : '加一家、换型号要请总管理来改。'}</p>
+      <p class="muted small">哪家的额度用完了，把它的开关关掉就行，别的几家照常用。「最终评估」「学生看画」用的是勾了的第一家（从上往下数）；外部链接用哪一家，在「外部链接」的设置里选。${own ? '' : '加一家、换型号请联系系统负责人。'}</p>
       <div class="art-provs">${c.providers.map((p, i) => `<div class="art-prov ${p.on ? '' : 'off'}">
         <div class="row"><label class="art-sw"><input type="checkbox" data-art-p="${i}" data-f="on" ${p.on ? 'checked' : ''} ${PEEK ? 'disabled' : ''}><span></span></label>
           ${own ? `<input type="text" class="art-in" data-art-p="${i}" data-f="name" value="${esc(p.name)}" maxlength="20" aria-label="名字">` : `<b>${esc(p.name)}</b>`}
@@ -439,13 +440,74 @@ function artQuickAdmin(){
 function artQuickItem(q, adminSide){
   const o = artNorm(q.out), can = !PEEK && (adminSide ? artStaff() : true);
   return `<article class="card art-q"><a class="art-qimg" href="${esc(artUrl(q.path))}" target="_blank" rel="noopener"><img src="${esc(artUrl(q.path))}" alt="传的画" loading="lazy"></a>
-    <div class="art-qbody"><div class="row">${q.kind ? `<span class="art-chip">${esc(q.kind)}</span>` : ''}<span class="muted xs">${artTime(q.created_at)}${adminSide && q.pname ? ' · ' + esc(q.pname) : ''}</span>
-        ${can ? `<button class="btn sm" style="margin-left:auto" data-act="aq-del" data-v="${q.id}">删除</button>` : ''}</div>
+    <div class="art-qbody"><div class="row">${adminSide === 'guest' ? `<b>${esc(q.who || '（没写称呼）')}</b>` : ''}${q.kind ? `<span class="art-chip">${esc(q.kind)}</span>` : ''}<span class="muted xs">${artTime(q.created_at)}${adminSide && q.pname ? ' · ' + esc(q.pname) : ''}</span>
+        ${can && !(adminSide === 'guest' && q.status === 'running') ? `<button class="btn sm" style="margin-left:auto" data-act="${adminSide === 'guest' ? 'art-gl-item-del' : 'aq-del'}" data-v="${q.id}">删除</button>` : ''}</div>
       ${q.ask ? `<p class="art-ask"><span class="muted">想问</span>${artP(q.ask)}</p>` : ''}
       ${q.status === 'running' ? '<p class="art-wait">AI 正在看这张画，大约半分钟到一分钟…</p>'
         : q.status === 'failed' ? `<p class="art-warn">${esc(q.error || 'AI 这次没有看成')}</p>${adminSide && q.detail ? `<p class="muted xs">${esc(q.detail)}</p>` : ''}${!adminSide && !PEEK && ART.sq && ART.sq.on ? `<button class="btn sm pri" data-act="aq-retry" data-v="${q.id}" ${ART.sqBusy ? 'disabled' : ''}>再试一次</button>` : ''}`
         : o ? `${o.overall ? `<p>${artP(o.overall)}</p>` : ''}${artUl('做得好的地方', o.good)}${(o.problems || []).length ? `<h4>可以改的地方</h4><div class="art-items">${o.problems.map(x => `<div class="art-it">${x.where ? `<b>${esc(x.where)}</b>` : ''}<p>${artP(x.what)}</p>${x.fix ? `<p class="art-fix"><b>怎么改</b>${artP(x.fix)}</p>` : ''}</div>`).join('')}</div>` : ''}${artUl('接下来可以练', o.next)}${o.unsureText ? `<p class="muted small">${artP(o.unsureText)}</p>` : ''}`
         : `<pre class="art-raw">${esc(String(q.raw || ''))}</pre>`}</div></article>`;
+}
+
+/* ───────── 外部链接：给没有账号的人用的 AI 看画（教务·管理） ───────── */
+const artGuestUrl = tok => new URL('ai.html?g=' + tok, location.href).href;
+const artDayCn = s => { const [y, m, d] = String(s).split('-').map(Number), now = new Date().getFullYear(); return `${y === now ? '' : y + ' 年 '}${m} 月 ${d} 日`; };
+function artLinksLoad(){
+  if (ART.glp) return ART.glp;
+  const sq = artSeq();
+  const p = ART.glp = (async () => {
+    let d = null, err = '';
+    try { d = await rpc('guest_links'); } catch(e) { err = e.message; }
+    if (ART.glp === p) ART.glp = null;
+    if (sq !== artSeq()) return;   // 读的时候切了账本：这一份不要了
+    if (d) { d.links = d.links.filter(l => artBookOk(l.priv)); ART.gl = d; ART.glErr = ''; if (d.trash && !PEEK) artGuestClean(); } else ART.glErr = err;
+  })();
+  return p;
+}
+const artGuestClean = () => { artFn({kind: 'gclean'}).catch(() => {}); };   // 记录删掉以后，让小程序把图片文件也删掉（没删成的下次再删，不用等）
+async function artLinkItems(id){   // 打开某个链接的记录
+  const sq = artSeq(); let d = null, er = '';
+  try { d = await rpc('guest_items', {lid: id}); } catch(e) { er = e.message; }
+  if (ART.glOpen !== id || sq !== artSeq()) return;
+  if (d) ART.glItems = d; else { toast(er, true); ART.glOpen = ''; ART.glItems = null; }
+}
+// 这个链接现在是什么状态
+const artLinkState = l => !l.active ? ['已停掉', 'bad'] : l.expired ? ['过期了', ''] : l.used >= l.max_n ? ['用完了', 'mid'] : l.dead ? ['没看成的次数太多，停了', 'bad'] : !ART.gl.cfg.on ? ['没有开放', 'mid'] : ART.gl.cfg.full || l.up ? ['今天次数用完了', 'mid'] : ['能用', 'ok'];
+const artWhole = id => { const s = (document.getElementById(id) || {}).value || ''; return /^\d{1,6}$/.test(s.trim()) ? +s : null; };   // 只收整数：0.4 不能变成 0（0 是不限）
+const artLinkOf = id => ((ART.gl && ART.gl.links) || []).find(x => x.id === id);
+// 外部链接自己的设置：用哪一家、每天合起来几次、看画标准。写到一半的留着（ART.draft.gl），重画不丢
+function artLinkSet(off){
+  const c = {...ART.gl.cfg, ...(ART.draft.gl || {})};
+  return `<section class="card art-sec art-glset"><h3>外部链接的设置</h3>
+      <div class="art-lims"><label>用哪一家 AI<select id="gl-prov" ${off}><option value="">不开放</option>${ART.gl.provs.map(p => `<option value="${esc(p.id)}" ${c.provider === p.id ? 'selected' : ''}>${esc(p.name)}${p.on ? '' : '（在「AI 设置」里关着）'}</option>`).join('')}</select></label>
+        <label>所有链接合起来，每天最多<input type="number" id="gl-cap" min="0" max="100000" value="${esc(c.cap)}" ${off}>次（没看成的也算；0 是不限）</label></div>
+      <label class="art-lab" for="gl-rub">看画标准。外面的人有可能从 AI 嘴里套出这一段，请不要写内部的要点；老师写的评估标准不会用在这里。</label>
+      <textarea id="gl-rub" class="art-ta" maxlength="4000" ${off}>${esc(c.rubric)}</textarea>
+      <div class="row" style="justify-content:flex-end">${ART.gl.cfg.custom ? `<button class="btn" data-act="art-gl-rub0" ${off}>恢复自带的标准</button>` : ''}<button class="btn pri" data-act="art-gl-setsave" ${off}>保存</button></div></section>`;
+}
+function artLinks(){
+  if (!ART.gl) { if (!ART.glErr && !ART.glp) artLinksLoad().then(() => render());
+    return `<div class="empty">${ART.glErr ? `${esc(ART.glErr)}<br><button class="btn sm" data-act="art-gl-reload">再读一次</button>` : '正在读取…'}</div>`; }
+  const off = PEEK ? 'disabled' : '';
+  return `<div class="row art-row"><span class="muted small">发给没有账号的人：对方点开链接就能传画，AI 当场点评。</span>
+      <span style="margin-left:auto" class="row"><button class="btn sm" data-act="art-gl-reload">刷新</button><button class="btn sm" data-act="art-gl-set" aria-expanded="${ART.glSet}">设置</button><button class="btn sm pri" data-act="art-gl-new" ${off}>发一个链接</button></span></div>
+    ${ART.gl.cfg.on ? '' : '<p class="art-warn">现在没有开放：对方点开会看到「暂时没有开放」。请点「设置」选一家 AI（那一家在「AI 设置」里也要开着）。</p>'}
+    ${ART.gl.cfg.on && ART.gl.cfg.full ? `<p class="art-warn">24 小时里所有链接合起来已经到 ${+ART.gl.cfg.cap} 次的上限，对方要过几个小时才能接着用。要放宽的话在「设置」里改。</p>` : ''}
+    ${ART.glSet ? artLinkSet(off) : ''}
+    ${!ART.gl.links.length ? '<div class="empty">还没有发过外部链接。</div>' : `<div class="art-gls">${ART.gl.links.map(l => { const [st, c] = artLinkState(l), on = ART.glOpen === l.id;
+      return `<div class="art-gl ${on ? 'on' : ''}"><div class="art-glr">
+          <button class="art-gln" data-act="art-gl-open" data-v="${l.id}" aria-expanded="${on}"><b>${esc(l.name)}</b><span class="art-chip ${c}">${st}</span></button>
+          <span class="art-glx">看了 ${l.used} / ${l.max_n} 张</span><span class="art-glx">用到 ${artDayCn(l.until)}</span>
+          <span class="row art-gla"><button class="btn sm" data-act="art-gl-copy" data-v="${l.id}">复制链接</button><button class="btn sm" data-act="art-gl-edit" data-v="${l.id}" ${off}>改</button><button class="btn sm ${l.active ? 'danger' : ''}" data-act="art-gl-on" data-v="${l.id}" ${off}>${l.active ? '停掉' : '重新打开'}</button></span></div>
+        ${on ? `<div class="art-glb">${!ART.glItems ? '<p class="muted small">正在读取…</p>' : ART.glItems.length ? ART.glItems.map(q => artQuickItem(q, 'guest')).join('') : `<p class="muted small">${l.people ? '打开过，还没有传画。' : '对方还没有打开过。'}</p>`}</div>` : ''}</div>`; }).join('')}</div>`}`;
+}
+function artLinkForm(l){
+  const jst = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);   // 日本时间的日期
+  openModal(mHead(l ? '改外部链接' : '发一个外部链接') + `<div class="art-form">
+    <label>发给谁（自己看的，对方看不到）<input type="text" id="gl-name" maxlength="40" value="${esc(l ? l.name : '')}" placeholder="例：咨询的同学 A"></label>
+    <label>一共能看几张<input type="number" id="gl-max" min="1" max="500" value="${l ? l.max_n : 10}"></label>
+    <label>用到哪一天<input type="date" id="gl-until" min="${jst(0)}" max="${jst(366)}" value="${l ? l.until : jst(30)}"></label>
+    <div class="row" style="justify-content:flex-end">${l ? `<button class="btn danger" style="margin-right:auto" data-act="art-gl-del" data-v="${l.id}">删除</button>` : ''}<button class="btn" data-act="close">取消</button><button class="btn pri" data-act="art-gl-save" data-v="${l ? l.id : ''}">${l ? '保存' : '发链接'}</button></div></div>`);
 }
 
 /* ───────── 学生自己的 AI 看画 ───────── */
@@ -498,6 +560,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'art-as' && ART.cur) artDraft(ART.cur.id).as_name = t.value;
   else if (t.id === 'art-rub') { (ART.draft.rubs = ART.draft.rubs || {})[ART.setKey] = t.value; S.dirtyMain = true; }
   else if (t.id === 'aq-ask') ART.draft.qask = t.value;
+  else if (t.id === 'gl-cap' || t.id === 'gl-rub' || t.id === 'gl-prov') (ART.draft.gl = ART.draft.gl || {})[{'gl-cap': 'cap', 'gl-rub': 'rubric', 'gl-prov': 'provider'}[t.id]] = t.value;
 });
 document.addEventListener('change', async e => {
   const t = e.target; if (!t) return;
@@ -575,13 +638,34 @@ document.addEventListener('click', async e => {
     case 'art-stop': if (r && confirm('让 AI 停下来吗？已经评好的那几家不受影响。')) await run(async () => { await artFn({kind: 'cancel', rid: r.id, stage: v}); await artOpen(r.id, true); render(); }, '已停止'); break;
     case 'art-copy': { const u = r && r.runs.find(x => x.id === v); if (!u) break; if (u.stage === 'final' && !(await artFinalFresh(u.id))) break; await artCopy(artAsText(u)); break; }
     case 'art-copy-ext': { const u = r && r.runs.filter(x => x.stage === 'final').slice(-1)[0], o = u && artNorm(u.out); if (!o) break; if (!(await artFinalFresh(u.id))) break; await artCopy(o.external); break; }
+    // 外部链接
+    case 'art-gl-reload': ART.glErr = ''; await artLinksLoad(); if (ART.glOpen) await artLinkItems(ART.glOpen); render(); break;
+    case 'art-gl-new': artLinkForm(null); break;
+    case 'art-gl-set': ART.glSet = !ART.glSet; delete ART.draft.gl; render(); break;
+    case 'art-gl-setsave': { const cap = artWhole('gl-cap'); if (cap === null) { toast('每天的上限要填整数（0 是不限）', true); break; }
+      if (cap === 0 && +ART.gl.cfg.cap !== 0 && !confirm('每天的上限填 0 就是不限次数，确定吗？（每个链接自己的张数照样有效）')) break;
+      await run(async () => { const g = id => document.getElementById(id).value;
+      await rpc('guest_cfg_set', {provider: g('gl-prov'), cap, rubric: g('gl-rub')}); delete ART.draft.gl; ART.glSet = false; await artLinksLoad(); render(); }, '设置保存好了'); break; }
+    case 'art-gl-rub0': if (confirm('恢复成自带的标准吗？你改过的内容会丢掉。')) await run(async () => { const c = ART.gl.cfg; await rpc('guest_cfg_set', {provider: c.provider, cap: c.cap, rubric: ''}); delete ART.draft.gl; await artLinksLoad(); render(); }, '已恢复自带的标准'); break;
+    case 'art-gl-edit': { const l = artLinkOf(v); if (l) artLinkForm(l); break; }
+    case 'art-gl-open': if (ART.glOpen === v) { ART.glOpen = ''; ART.glItems = null; render(); } else { ART.glOpen = v; ART.glItems = null; render(); await artLinkItems(v); render(); } break;
+    case 'art-gl-copy': { const l = artLinkOf(v); if (l) { const [st, c] = artLinkState(l); copyText(artGuestUrl(l.token), c === 'ok' ? '链接复制好了' : `链接复制好了，不过它现在是「${st}」`); } break; }
+    case 'art-gl-save': if (artWhole('gl-max') === null) { toast('张数要填整数（1～500）', true); break; }
+      await run(async () => { const g = id => document.getElementById(id).value.trim();
+      const t = await rpc('guest_link_save', {lid: v || null, nm: g('gl-name'), max_n: artWhole('gl-max'), until: g('gl-until'), book: artBook() || (ME().owner ? null : 'all')});   // 带上这个窗口现在停在哪个账本（总管理的认不出来就不发，不默认归到一边）
+      closeModal(); await artLinksLoad(); render(); if (v) toast('改好了'); else copyText(artGuestUrl(t.token), '链接发好了，已经复制，直接粘贴给对方就行'); }); break;
+    case 'art-gl-on': { const l = artLinkOf(v); if (!l || (l.active && !confirm(`停掉「${l.name}」的链接吗？对方马上就打不开了，之后还能重新打开。`))) break;
+      await run(async () => { await rpc('guest_link_on', {lid: v, turn_on: !l.active}); await artLinksLoad(); render(); }, l.active ? '停掉了' : '重新打开了'); break; }
+    case 'art-gl-del': { const l = artLinkOf(v); if (!l || !confirm(`确定删除「${l.name}」的链接吗？对方传的画和 AI 的点评会一起删掉，恢复不了。只是不想让对方再用的话，点「停掉」就行。`)) break;
+      await run(async () => { await rpc('guest_link_del', {lid: v}); artGuestClean(); closeModal(); if (ART.glOpen === v) { ART.glOpen = ''; ART.glItems = null; } await artLinksLoad(); render(); }, '已删除'); break; }
+    case 'art-gl-item-del': if (confirm('删掉这张画和它的点评吗？对方那边也看不到了，已经用掉的张数不退。')) await run(async () => { await rpc('guest_del', {qid: v}); artGuestClean(); await artLinkItems(ART.glOpen); render(); }); break;
     // AI 设置
     case 'art-p-add': { artSetRead(); const c = ART.set, base = v === 'compat' ? 'ai' : v === 'openai' ? 'gpt' : v === 'anthropic' ? 'claude' : 'gemini'; let id = base, n = 2; while (c.providers.some(p => p.id === id)) id = base + (n++);
       if (c.providers.length >= 8) { toast('最多放 8 家', true); break; }
-      c.providers.push({id, name: ART_KIND_CN[v].replace(/（.*/, ''), kind: v, model: {gemini: 'gemini-4-neon', openai: 'gpt-6.2-astra', anthropic: 'claude-opus-5-5', compat: ''}[v], effort: 'high', on: false, first: true, focus: 'both', final: false, quick: false, ...(v === 'compat' ? {base_url: '', key_env: ''} : {})}); render(); break; }
+      c.providers.push({id, name: ART_KIND_CN[v].replace(/（.*/, ''), kind: v, model: {gemini: 'gemini-4-neon', openai: 'gpt-6.3-astra', anthropic: 'claude-opus-5-5', compat: ''}[v], effort: 'high', on: false, first: true, focus: 'both', final: false, quick: false, ...(v === 'compat' ? {base_url: '', key_env: ''} : {})}); render(); break; }
     case 'art-p-del': artSetRead(); if (confirm(`把「${ART.set.providers[+v].name}」从名单里删掉吗？（只是不想用的话，关掉开关就行）`)) { ART.set.providers.splice(+v, 1); render(); } break;
     case 'art-p-up': { artSetRead(); const p = ART.set.providers, i = +v; if (i > 0) { [p[i - 1], p[i]] = [p[i], p[i - 1]]; render(); } break; }
-    case 'art-set-save': artSetRead(); await run(async () => { await rpc('art_cfg_set', {cfg: ART.set}); ART.set = null; await artLoad(); render(); }, '设置保存好了'); break;
+    case 'art-set-save': artSetRead(); await run(async () => { await rpc('art_cfg_set', {cfg: ART.set}); ART.set = null; ART.gl = null; await artLoad(); render(); }, '设置保存好了'); break;
     case 'art-test': { const box = document.getElementById('art-test-' + v); if (box) box.textContent = '正在测试…（要先点「保存设置」，测的是已经保存的那一份）';
       try { const t = await artFn({kind: 'test', id: v}); if (box) box.textContent = t.ok ? `通了（${(t.ms / 1000).toFixed(1)} 秒），它回：${t.reply || ''}` : `没通：${t.error || ''}`; } catch(err) { if (box) box.textContent = '没通：' + err.message; } break; }
     case 'art-rub-save': await run(async () => { await rpc('art_rubric_set', {rkey: ART.setKey, body: document.getElementById('art-rub').value}); delete (ART.draft.rubs || {})[ART.setKey]; artSetRead(); await artLoad(); render(); }, '这一套标准保存好了'); break;
