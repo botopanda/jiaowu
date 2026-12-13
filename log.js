@@ -38,7 +38,7 @@ const LOG_TBL = {students:'学生', teachers:'老师', courses:'课程', lessons
 const LOG_CATS = [['', '全部'], ['les', '课表', ['courses','lessons','lesson_changes','requests']], ['fb', '反馈与计划', ['feedbacks','month_plans','reviews','review_raw']],
   ['stu', '学生档案', ['students','scores','targets','followups','checklists','check_items','student_msgs','msg_replies','teacher_notes','files','art_reviews','art_links']],
   ['tea', '老师与工资', ['teachers','teacher_files','pay_status']], ['link', '链接', ['people']], ['etc', '院校库与设置', ['programs','program_rounds','exam_results','check_templates','settings']]];
-const LOG_ROLE = {admin_top:'教务 · 管理', admin_normal:'教务', teacher:'老师', student:'学生', parent:'家长', '':'系统'};
+const LOG_ROLE = {admin_top:'教务 · 管理', admin_normal:'教务', teacher:'老师', grader:'评估老师', student:'学生', parent:'家长', '':'系统'};
 const LOG_COL = {
   _: {name:'姓名', note:'备注', status:'状态', subject:'科目', student_id:'学生', teacher_id:'老师', course_id:'课程', lesson_id:'课', date:'日期', active:'启用',
       kind:'类型', text:'内容', ym:'月份', school:'学校', type:'类型', title:'名称', seq:'顺序', time:'时间', size:'大小', uploaded_by:'上传人', created_by:'记录人',
@@ -86,7 +86,7 @@ const LOG_ENUM = {
   'requests.status': {pending:'待处理', accepted:'已同意', rejected:'没同意'},
   'lesson_changes.status': {pending:'等批准', approved:'已批准', rejected:'没批准', withdrawn:'撤回 / 关掉'}, 'lesson_changes.kind': {add:'排课', move:'调课', delete:'删课'},
   'students.grad': {true:'大学院', false:'学部'}, 'students.active': {true:'在读', false:'停课 / 结束'},
-  'people.role': {admin:'教务', teacher:'老师', student:'学生', parent:'家长'}, 'people.level': {top:'管理', normal:'普通'},
+  'people.role': {admin:'教务', teacher:'老师', grader:'评估老师', student:'学生', parent:'家长'}, 'people.level': {top:'管理', normal:'普通'},
   'teacher_files.kind': {cv:'简历', cvp:'照片', cvw:'代表作品'}, 'files.purpose': {hw:'学生交的作业', note:'老师的笔记', ck:'点检作品', cv:'履历', grade:'批改文件', hwref:'作业图片', hwold:'以前那一稿的'},
   'student_msgs.from_role': {student:'学生', parent:'家长'},
   cur: {CNY:'人民币', JPY:'日元'}, tz: {CN:'北京', JP:'日本'}, book: {K:'Project K', mine:'Panda', both:'两边都教'},

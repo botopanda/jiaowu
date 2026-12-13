@@ -16,7 +16,7 @@ function v2Sys(){
   if (t === 'ai') return v2Head('链接与备份', '', seg) + v2Legacy(subPage(pgAiRules()));
   return v2Head('链接与备份', '', seg) + v2Links();
 }
-const v2RoleName = p => p.role === 'admin' ? (p.level === 'top' ? '教务 · 管理' : '教务 · 普通') : ({teacher: '任课老师', student: '学生', parent: '家长'}[p.role] || '');
+const v2RoleName = p => p.role === 'admin' ? (p.level === 'top' ? '教务 · 管理' : '教务 · 普通') : ({teacher: '任课老师', grader: '评估老师', student: '学生', parent: '家长'}[p.role] || '');
 // 最近打开：一行小字；很久没开、可能被转发的标出来
 function v2Seen(p){
   if (!p.last_seen) return '<span class="muted">还没打开过</span>';
@@ -54,13 +54,14 @@ function v2Links(){
       <div class="v2-lrc">${pa.length ? pa.map((p, i) => v2LinkCell(p, pa.length > 1 ? `家长 ${i + 1}` : '家长')).join('') : '<div class="v2-lk"><div class="v2-lkh"><b>家长</b></div><span class="muted xs">没有家长链接</span></div>'}</div></div>`; }).join('');
   const one = (p, sub, grp) => `<div class="v2-lr" data-grp="${grp}" data-q="${esc([p.name, v2RoleName(p), sub.replace(/<[^>]+>/g, '')].join(' '))}"><div class="v2-lrn">${v2Ava(p.name)}<span><b>${esc(p.name)}${p.id === ME().id ? ' <span class="tag gold">我</span>' : ''}</b><small>${esc(v2RoleName(p))}</small></span></div>
     <div class="v2-lrc">${v2LinkCell(p, '')}</div><div class="v2-lrc v2-lrs"><span class="muted xs">能看到</span><div class="small">${sub}</div></div></div>`;
-  const teaRows = P.filter(p => p.role === 'teacher' && p.active).sort((a, b) => pyCmp(a.name, b.name))
-    .map(p => one(p, esc([...new Set(DB.courses.filter(c => c.teacher_id === p.teacher_id).map(c => stu(c.student_id).name))].join('、') || '还没有学生'), 'teacher')).join('');
+  const isTea = p => ['teacher', 'grader'].includes(p.role);   // 评估老师也排在「老师」里，任课老师后面
+  const teaRows = P.filter(p => isTea(p) && p.active).sort((a, b) => (a.role === 'grader') - (b.role === 'grader') || pyCmp(a.name, b.name))
+    .map(p => one(p, p.role === 'grader' ? '只有「作品评估」一页：自己新建的，和教务交给 TA 的' : esc([...new Set(DB.courses.filter(c => c.teacher_id === p.teacher_id).map(c => stu(c.student_id).name))].join('、') || '还没有学生'), 'teacher')).join('');
   const admRows = P.filter(p => p.role === 'admin' && p.active).sort((a, b) => (b.level === 'top') - (a.level === 'top') || pyCmp(a.name, b.name))
     .map(p => one(p, `${esc(scopeTxt(p))}${p.level !== 'top' ? ` <button class="btn sm" data-act="scope-edit" data-v="${p.id}">改负责的学生</button>` : ''}`, 'admin')).join('');
   const offRows = P.filter(p => !p.active).sort((a, b) => pyCmp(a.name, b.name))
     .map(p => one(p, esc(p.role === 'parent' || p.role === 'student' ? `${stu(p.student_id).name}${p.role === 'parent' ? ' 的家长' : ''}` : v2RoleName(p)), 'off')).join('');
-  const n = {sp: DB.students.filter(s => P.some(p => p.student_id === s.id && p.active)).length, teacher: P.filter(p => p.role === 'teacher' && p.active).length, admin: P.filter(p => p.role === 'admin' && p.active).length, off: P.filter(p => !p.active).length};
+  const n = {sp: DB.students.filter(s => P.some(p => p.student_id === s.id && p.active)).length, teacher: P.filter(p => isTea(p) && p.active).length, admin: P.filter(p => p.role === 'admin' && p.active).length, off: P.filter(p => !p.active).length};
   if (tab === 'off' && !n.off) tab = S.v2lnTab = 'sp';   // 2026-11-25：恢复了最后一条停用的链接，「已停用」这一类没有了——回到第一类，不然整页是空的
   const tabs = [['sp', '学生和家长'], ['teacher', '老师'], ['admin', '教务'], ...(n.off ? [['off', '已停用']] : [])];
   const help = `<details class="v2-help"><summary>怎么用 ›</summary><div class="small">
@@ -320,7 +321,9 @@ function v2TdRestore(){
   let put = 0, stale = 0;
   keep.forEach(x => { const el = document.getElementById(x.id); if (!el || !el.closest('.v2-td')) return;
     if (x.ver && v2TdVer(el) !== x.ver && !(S.tdMine && x.id.endsWith(S.tdMine))) { stale++; return; }   // tdMine：版本变了是因为自己刚删了这条的图（extras.js）
-    if (el.value !== x.v) el.value = x.v; put++; });
+    if (el.value !== x.v) el.value = x.v; put++;
+    if (x.id.startsWith('rq-r-')) { RQ_NO.set(x.id.slice(5), x.v); el.closest('.rq-do')?.classList.add('no'); }   // 写了一半的原因：框一定是打开的
+    const fd = x.id.startsWith('rq-r-') ? null : el.closest('.rq-fold'); if (fd) { fd.classList.remove('rq-fold'); fd.querySelector('.v2-rqx')?.remove(); } });   // 2026-12-13：改过日期时间的改期卡片不收起来（换到「全部」时是先收、后放回写过的，不打开就看不见自己选的日期）
   if (put) S.dirtyMain = true;
   if (put && typeof rqFreeAll === 'function') rqFreeAll();   // 2026-11-28：改期卡片里「有没有空」那一栏按放回来的日期时间重算
   if (stale) toast('老师刚刚又改了这条反馈。你改到一半的措辞没有放回去，请照现在的内容重新改', true, 8000);

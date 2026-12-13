@@ -49,20 +49,25 @@ function view(){
       <label class="g-f">怎么称呼你（可以不写真名）<input type="text" id="g-name" maxlength="40" autocomplete="off" value="${esc(G.name)}"></label>
       <ul class="g-ul"><li>你传的画会发送给 AI 服务来看。</li><li>负责这个链接的老师们也看得到你传的画和 AI 的点评。</li><li>请只传自己的画，画上不要有不想给别人看的个人信息。</li></ul>
       <button class="btn pri g-big ${G.busy ? 'off' : ''}" data-g="join">${esc(G.busy || '同意，开始')}</button></section>`);
+  const foot = '<p class="g-foot">请用自己的手机或电脑打开。换一台设备、换一个浏览器，看不到在这里传过的画。</p>';
+  // 刚看完的那一张排在最前面，传画的框收成一行「再传一张」（和学生那边一样，2026-12-13）
+  const sh = !G.busy && G.show ? d.items.find(q => q.id === G.show && q.status === 'ok') : null;
+  if (sh) { const rest = d.items.filter(q => q !== sh);
+    return `<div class="art-bar"><h2>AI 看画</h2><span class="muted small">${d.stop ? esc(d.stop) + '。' : `还能看 ${d.left} 张`}</span>${d.stop ? '' : '<button type="button" class="v2-link r" data-g="more">再传一张 ›</button>'}</div>${item(sh, true)}<p class="muted small art-tip">目前是测试版，AI 的点评只作参考。</p>`
+      + (rest.length ? `<h2 class="g-h">以前传的</h2>${rest.map(q => item(q)).join('')}` : '') + foot; }
   return head + (d.stop && !G.busy ? `<section class="card g-card"><p class="g-note">${esc(d.stop)}。</p></section>` : `<section class="card g-card" id="g-zone">
       <div class="g-f"><span>画的种类</span><div class="art-kinds" role="group" aria-label="画的种类">${KINDS.map(k => `<button type="button" class="${G.kind === k ? 'on' : ''}" aria-pressed="${G.kind === k}" data-g="kind" data-v="${esc(k)}">${esc(k)}</button>`).join('')}</div></div>
       <label class="g-f">有特别想问的吗？（可以不写）<input type="text" id="g-ask" maxlength="500" autocomplete="off" value="${esc(G.ask)}" placeholder="例：手的比例对不对？"></label>
       <div class="g-pick"><input type="file" id="g-file" class="g-file" accept="image/*" ${G.busy ? 'disabled' : ''}><label class="btn pri g-big ${G.busy ? 'off' : ''}" for="g-file" aria-live="polite">${esc(G.busy || '选一张画')}</label></div>
       <p class="g-left">这个链接还能看 ${d.left} 张，用到 ${dayCn(d.until)}</p></section>`)
-    + (d.items.length ? `<h2 class="g-h">看过的画</h2>${d.items.map(item).join('')}` : '')
-    + '<p class="g-foot">请用自己的手机或电脑打开。换一台设备、换一个浏览器，看不到在这里传过的画。</p>';
+    + (d.items.length ? `<h2 class="g-h">看过的画</h2>${d.items.map(q => item(q)).join('')}` : '') + foot;
 }
 const strs = (v, n) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string' && x.trim()).slice(0, n);
-function item(q){
+function item(q, big){
   const o = q.out && typeof q.out === 'object' && !Array.isArray(q.out) ? q.out : {}, sure = q.id === G.hold && ['ready', 'failed'].includes(q.status), can = G.d.look && !G.busy && !sure, run = q.status === 'running' || (q.id === G.wait && q.status !== 'ok');
   const ul = (t, xs) => xs.length ? `<h4>${t}</h4><ul class="art-ul">${xs.map(x => `<li>${para(x)}</li>`).join('')}</ul>` : '';
   const pr = (Array.isArray(o.problems) ? o.problems : []).filter(x => x && typeof x === 'object' && x.what).slice(0, 12);
-  return `<article class="card art-q"><button type="button" class="art-qimg g-img" data-g="big" data-v="${esc(fileUrl(q.path))}" aria-label="看大图"><img src="${esc(fileUrl(q.path))}" alt="传的画" loading="lazy"></button>
+  return `<article class="card art-q ${big ? 'big' : ''}"><button type="button" class="art-qimg g-img" data-g="big" data-v="${esc(fileUrl(q.path))}" aria-label="看大图"><img src="${esc(fileUrl(q.path))}" alt="传的画" loading="lazy"></button>
     <div class="art-qbody"><div class="row">${q.kind ? `<span class="art-chip">${esc(q.kind)}</span>` : ''}<span class="muted xs">${timeCn(q.created_at)}</span>
         ${run ? '' : `<button class="btn sm" style="margin-left:auto" data-g="del" data-v="${esc(q.id)}">删除</button>`}</div>
       ${q.ask ? `<p class="art-ask"><span class="muted">想问</span>${para(q.ask)}</p>` : ''}
@@ -76,9 +81,12 @@ function item(q){
 let drawn = '';
 function draw(){
   if (G.comp) { G.late = true; return; }   // 正在用输入法选字：先不动，选完再画
+  // 刚交的那一张看好了：直接跳到画和点评。正在写下一张想问的话，就不打断
+  let jump = false; const wq = G.want && !G.busy && G.d ? find(G.want) : null;
+  if (wq && wq.status === 'ok') { if (!G.ask.trim() || G.d.stop) { G.show = G.want; jump = true; } G.want = ''; }   // 张数用完、写了也传不了的时候照样显示
   const html = `<main class="g-page">${view()}</main>`; if (html === drawn) return; drawn = html;   // 没有变化就不动，免得打断正在打的字、正在看的图
   const a = document.activeElement, id = a && a.id && app.contains(a) && a.type === 'text' ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : null;
-  app.innerHTML = html;
+  app.innerHTML = html; if (jump) window.scrollTo(0, 0);
   if (id) { const el = document.getElementById(id); if (el) { el.focus({preventScroll: true}); try { el.setSelectionRange(at[0], at[1]); } catch(e) {} } }   // 正在打字的时候重画：光标还在原来的地方
 }
 
@@ -124,7 +132,7 @@ async function shrink(file){
   } finally { m.end(); }
 }
 async function look(qid, w, h){
-  G.wait = qid; G.hold = ''; G.busy = 'AI 正在看…大约半分钟到一分钟'; clearTimeout(G.timer); G.timer = 0; hush(); draw();
+  G.want = G.wait = qid; G.show = ''; G.hold = ''; G.busy = 'AI 正在看…大约半分钟到一分钟'; clearTimeout(G.timer); G.timer = 0; hush(); draw();
   const mark = q => q ? `${q.status} ${q.done_at || ''}` : '', was = mark(find(qid));   // 交之前是什么样：再试的时候，上一次的「没看成」不能当成这一次的
   const ac = new AbortController(); let over = false, ran = false, t = 0, r = null, peeking = false;
   // 一边等回话，一边隔几秒去数据库看一眼：连接断了、切出去再回来，也能知道看好了没有
@@ -145,15 +153,16 @@ async function look(qid, w, h){
 }
 async function send(file){
   if (G.busy || !file) return;
+  // 这一张的种类和问题在选好画的这一刻定下来，输入框马上空出来：等的时候写的是下一张的
+  const kind = G.kind, asked = G.ask.trim(), box = document.getElementById('g-ask'); G.ask = ''; G.show = ''; if (box) box.value = '';
   G.busy = '正在上传…'; hush(); draw();
   let t = null, img = null;
   try {
     img = await shrink(file);
-    t = await rpc('guest_new', {k: key(), kind: G.kind, ask: G.ask.trim(), ext: 'jpg'});
+    t = await rpc('guest_new', {k: key(), kind, ask: asked, ext: 'jpg'});
     let r; try { r = await ask(`${SB_URL}/storage/v1/object/files/${t.path}`, {method: 'POST', headers: {apikey: SB_KEY, 'Content-Type': 'image/jpeg', 'x-upsert': 'false'}, body: img.blob}, 90000); } catch(e) { throw new Error('没传上去，网络不太稳定，请再试一次'); }
     if (!r.ok) throw new Error('上传没成功，请再试一次');
-  } catch(e) { G.busy = ''; await refresh(); toast(e.message, true, 8000); return; }
-  G.ask = ''; const el = document.getElementById('g-ask'); if (el) el.value = '';
+  } catch(e) { if (!G.ask.trim()) G.ask = asked; G.busy = ''; await refresh(); toast(e.message, true, 8000); return; }   // 没传上去：写的问题放回来
   await look(t.id, img.w, img.h);
 }
 
@@ -172,6 +181,7 @@ app.addEventListener('click', async e => {
   const k = a.dataset.g, v = a.dataset.v;
   if (k === 'reload') { G.err = ''; draw(); await refresh(); }
   else if (k === 'kind') { G.kind = v; app.querySelectorAll('[data-g="kind"]').forEach(b => { b.classList.toggle('on', b === a); b.setAttribute('aria-pressed', b === a); }); }
+  else if (k === 'more') { G.show = ''; draw(); window.scrollTo(0, 0); }
   else if (k === 'big') big(v);
   else if (k === 'join') {
     if (G.busy) return;

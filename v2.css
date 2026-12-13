@@ -794,8 +794,7 @@ body.v2[data-theme="night"] .v2-ring.badge.warn .c b{color:var(--warn)}
 .v2-fbsum{margin:6px 0 4px}
 .v2-fbsum .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.6;margin-bottom:2px}
 .v2-td article.card.fb:not(.fold) .v2-fbsum .t{display:none}
-.v2-td section.card.rq-fold > .fields,.v2-td section.card.rq-fold > .fields ~ *:not(.v2-rqx),.v2-td section.card.rq-fold > .rq-free{display:none}
-.v2-rqx{margin-top:8px;align-items:center}
+.v2-td section.card.rq-fold > .fields,.v2-td section.card.rq-fold > .rq-free,.v2-td section.card.rq-fold .rq-yes [data-act="req-ok"]{display:none}
 body.v2 .v2-td .li .btn.pri,body.v2 .v2-td .v2-bulk{background:var(--gold-soft,#e7f1fc);color:var(--gold)}
 
 

@@ -35,7 +35,7 @@ function bookView(all){
     files: (all.files||[]).filter(x => sids.has(x.student_id)),
     changes: (all.changes||[]).filter(x => cids.has(x.course_id)),
     pay: (all.pay||[]).filter(x => (x.book || 'K') === (want ? 'mine' : 'K')).map(x => want || !x.snap ? x : {...x, snap: kSnap(x.snap, all)}),
-    people: (all.people||[]).filter(x => want
+    people: (all.people||[]).filter(x => x.role === 'grader' ? !!x.priv === want : want   // 评估老师：各归各的账
       // Panda：自己、Panda 学生和家长、Panda 老师的完整链接
       ? (x.owner || (x.student_id && sids.has(x.student_id)) || (x.teacher_id && x.full_view && tids.has(x.teacher_id)))
       // Project K：和潘、金看到的一样——没有总管理、没有完整链接、没有 Panda 学生和 Panda 老师
@@ -144,7 +144,7 @@ function teacherRealLink(t){
   const ls = (DB.people || []).filter(x => x.role === 'teacher' && x.teacher_id === t.id && x.active);
   return ownerUI() && t.book !== 'K' ? (ls.find(x => x.full_view) || ls[0]) : (ls.find(x => !x.full_view) || ls[0]);
 }
-const ownerLinkTag = p => { if (!ownerUI() || p.role !== 'teacher') return ''; const [c, l] = T_BOOK_TAG[(tea(p.teacher_id) || {}).book || 'K']; return ` <span class="tag ${c}">${l}</span>`; };
+const ownerLinkTag = p => { if (ownerUI() && p.role === 'grader' && p.priv) return ` <span class="tag ${T_BOOK_TAG.mine[0]}">${T_BOOK_TAG.mine[1]}</span>`; if (!ownerUI() || p.role !== 'teacher') return ''; const [c, l] = T_BOOK_TAG[(tea(p.teacher_id) || {}).book || 'K']; return ` <span class="tag ${c}">${l}</span>`; };
 const ownerLinkToggle = p => ownerUI() && p.role === 'teacher'
   ? `<select class="t-book-sel" data-tid="${p.teacher_id}" aria-label="老师归属">${[['K','只属于 Project K'],['mine','只属于 Panda'],['both','两边都教']].map(([k, l]) => `<option value="${k}" ${((tea(p.teacher_id) || {}).book || 'K') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '';
 const ownerFullLinkBtn = t => '';

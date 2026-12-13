@@ -1110,6 +1110,14 @@ a.btn.meet-go{gap:0}
 .peek-bar span{flex:1;min-width:200px}
 
 /* ───────── 2026-11-28：改期卡片里「有没有空」、月度反馈弹窗里附老师写的反馈（新旧两版共用） ───────── */
+.acts-r{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}   /* 一条待办的按钮：挨着放右下角，主按钮在最右 */
+.rq-do .rq-no,.rq-do.no .rq-yes{display:none}
+.rq-do.no .rq-no{display:flex;flex-direction:column;gap:8px}
+.rq-no input{width:100%}
+.rq-yes{align-items:flex-end}
+.acts-g{display:inline-flex;gap:8px;align-items:center}   /* 「不同意…」「同意」永远在同一行：手机上放不下时，整组换到下一行 */
+.rq-yes>.field{margin-right:auto}
+.mr-img{display:block;width:100%;max-width:420px;height:auto;margin:10px auto;border:1px solid var(--line);border-radius:10px}
 .rq-free{display:flex;flex-direction:column;gap:6px}
 .rq-v{border-radius:10px;padding:7px 11px;font-size:13px;font-weight:700;background:var(--sunk);color:var(--muted)}
 .rq-v.ok{background:var(--oks,rgba(18,134,91,.12));color:var(--ok)}
@@ -1289,11 +1297,47 @@ table.pg-res-t td.num{white-space:nowrap}
 .art-it .row{gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
 .art-it p{margin:0 0 4px}
 .art-fix{color:var(--muted)}
+/* 看画的点评：「怎么改」用深色字、浅蓝底；一条一条只用细线隔开，不再框里套框。刚看完的那一张（big）：画放大，点评接在下面（电脑上排在右边） */
+.art-q .art-items{gap:0}
+.art-q .art-it{padding:12px 0;border:0;border-radius:0}
+.art-q .art-it+.art-it{border-top:1px solid var(--line-2)}
+.art-q .art-it .art-fix{margin:8px 0 0;padding:9px 12px;border-radius:10px;background:var(--gold-soft);color:var(--ink)}
+.art-bar{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 14px;border-radius:14px;background:var(--card,var(--sunk))}
+.art-bar h2{margin:0;font-size:15px;font-weight:800}
+.art-bar .r{margin-left:auto}
+.art-bar .v2-link{min-height:32px;font-size:14px}
+.art-old{margin:26px 0 10px;font-size:15.5px;font-weight:800}
+.art-tip{margin:0 0 12px}
+.art-tabs[hidden]{display:none}
+.art-give{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 14px;border-radius:14px;background:var(--card,var(--sunk));font-size:13.5px}
+.art-give label{font-weight:700}
+.gr-page{max-width:1080px;margin:0 auto;padding:18px 20px 60px}   /* 评估老师：没有菜单，只有这一页 */
+.gr-top{display:flex;align-items:center;gap:10px;margin:0 0 18px}
+.gr-top .logo{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--gold);color:#fff;font-size:15px;font-weight:800}
+@media (max-width:640px){.gr-page{padding:12px 14px 48px}}
+.art-q.big{flex-direction:column;align-items:stretch;gap:14px}
+body.v2 .art-q.big{padding:0;background:none}
+.art-q.big .art-qimg{flex:none;width:100%;max-height:none}   /* 手机上小图有「最高 260」，放大的这张不能跟着：竖着的画会盖住下面的点评 */
+.art-q.big .art-qimg img{width:100%;height:auto;max-height:48vh;object-fit:contain}
+.art-q.big .art-qbody p,.art-q.big .art-ul{font-size:15px}
+.art-q.big .art-qbody .xs{font-size:12px}
+.art-q.big .art-qbody h4{margin:18px 0 4px;font-size:15px}
+@media (min-width:1000px){
+  :not(.g-page)>.art-q.big{flex-direction:row;align-items:flex-start;gap:24px}
+  :not(.g-page)>.art-q.big .art-qimg{flex:0 0 46%;width:auto;position:sticky;top:16px}
+  :not(.g-page)>.art-q.big .art-qimg img{max-height:80vh}
+}
 .art-fix b,.art-ask .muted{margin-right:8px;font-size:12px;color:var(--gold-text)}
 .art-pn{padding:1px 9px;border:1px solid var(--gold);border-radius:999px;background:none;color:var(--gold-text);font-size:12px;font-weight:700;cursor:pointer}
 .art-qa{display:grid;gap:8px}
 .art-qa p{margin:2px 0 0;color:var(--muted)}
 .art-ext{padding:12px 14px;border-radius:10px;background:var(--gold-soft);line-height:1.9;font-size:13.5px}
+.art-sec .art-ext p{margin:0 0 10px;font-size:14px;line-height:1.9}
+.art-sec .art-ext p:last-child{margin-bottom:0}
+.art-sec .art-ext .t{margin:14px 0 2px;font-weight:800}
+.art-ext h5{margin:20px 0 8px;font-size:15.5px;font-weight:800}
+.art-ext h5:first-child{margin-top:0}
+.art-ext h5+.t{margin-top:0}
 .art-raw{white-space:pre-wrap;word-break:break-word;padding:10px 12px;border-radius:10px;background:var(--sunk);font-size:12.5px;line-height:1.7;max-height:480px;overflow:auto}
 .art-foot{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .art-cm{padding:9px 12px;border:1px solid var(--line-2);border-radius:10px;margin-bottom:8px}
@@ -1362,10 +1406,11 @@ label.btn.off{opacity:.5;pointer-events:none}
   .art-qimg,.art-qimg img{width:100%;height:auto;max-height:260px;flex:none}
   .art-acts{margin-left:0}
 }
+/* 深色：旧版跟着手机 / 电脑的深浅色走；新版（和评估老师、外部看画那两页）只看自己选的配色，白底上不出现深色的小标签 */
 @media (prefers-color-scheme:dark){
-  .art-chip.ok{background:#173524;color:#8fdcab}.art-chip.bad{background:#3d1c19;color:#f4a79e}.art-chip.mid{background:#3a2c0e;color:#f1c46b}.art-chip.run{background:#1a2748;color:#93adff}
-  .art-warn{background:#3a2c0e;color:#f1c46b}.art-wait{background:#1a2748;color:#93adff}
+  body:not(.v2) .art-chip.ok{background:#173524;color:#8fdcab}body:not(.v2) .art-chip.bad{background:#3d1c19;color:#f4a79e}body:not(.v2) .art-chip.mid{background:#3a2c0e;color:#f1c46b}body:not(.v2) .art-chip.run{background:#1a2748;color:#93adff}body:not(.v2) .art-warn{background:#3a2c0e;color:#f1c46b}body:not(.v2) .art-wait{background:#1a2748;color:#93adff}
 }
+body.v2[data-theme="night"] .art-chip.ok{background:#173524;color:#8fdcab}body.v2[data-theme="night"] .art-chip.bad{background:#3d1c19;color:#f4a79e}body.v2[data-theme="night"] .art-chip.mid{background:#3a2c0e;color:#f1c46b}body.v2[data-theme="night"] .art-chip.run{background:#1a2748;color:#93adff}body.v2[data-theme="night"] .art-warn{background:#3a2c0e;color:#f1c46b}body.v2[data-theme="night"] .art-wait{background:#1a2748;color:#93adff}
 
 /* 把文件拖进来：拖着文件时，能放的地方亮起虚线框，指到的那一个变实线；整块区域上写「松手就上传」 */
 body.dragging-files [data-drop-on]{outline:2px dashed var(--gold);outline-offset:3px}

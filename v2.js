@@ -87,7 +87,7 @@ const v2LookModal = () => openModal(`${mHead('外观')}${v2Look()}<div class="ro
 /* ───────── 接管画页面 ───────── */
 const renderOld = render;
 render = function(){
-  if (!DB || !DB.me) return renderOld();
+  if (!DB || !DB.me || ME().role === 'grader') return renderOld();   // 评估老师：只有一页，不分新旧版
   v2Init();
   if (!V2.asked){ V2.asked = true; setTimeout(v2Pref, 0); }
   if (V2.ver === 'old'){
@@ -773,6 +773,7 @@ document.addEventListener('click', e => {
   const td = typeof v2TdDraft === 'function' && S.page === 'todo' && !(k === 'v2-chip' && v.startsWith('todo|')) && v2TdDraft().length > 0;   // 换分类那里自己会问
   if (LEAVE.includes(k) && (td || (v2Dirty() && !(k === 'v2-sel' && a.classList.contains('on') && !v2Phone())))
       && !confirm(td ? '这一页有写了一半还没提交的内容，离开会丢掉。\n\n确定离开吗？' : '右边填的内容还没保存，离开会丢掉。\n\n确定离开吗？')){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+  if (S.page === 'todo' && ['go', 'page', 'student', 'student-tab'].includes(k) && v !== 'todo') RQ_NO.clear();   // 离开「待处理」：打开着的「不同意」框不留到下次
   if (k === 'student') S.v2jump = v;
   if (k === 'student-tab' || k === 'stu-tab') S.v2jump = v.split('|')[0];
 }, true);
@@ -890,7 +891,7 @@ document.addEventListener('click', async e => {
 async function v2Stats(){
   if (!ownerUI()) return;
   let r; try { r = await rpc('admin_ui_stats'); } catch(e){ toast(/没有权限|function|找不到|schema/i.test(e.message) ? '数据库第 64 步还没运行，暂时看不到' : e.message, true); return; }
-  const P = r.people || [], E = r.events || [];
+  const P = (r.people || []).filter(p => p.role !== 'grader'), E = r.events || [];   // 评估老师只有一页，不分新旧版
   const RN = {admin_top: '教务 · 管理', admin_normal: '教务', teacher: '老师', student: '学生', parent: '家长'};
   const since = addDay(TODAY, -30), recent = P.filter(x => x.last_seen && x.last_seen.slice(0, 10) >= since);
   const rows = Object.keys(RN).map(k => { const xs = recent.filter(x => x.role === k); return xs.length ? `<tr><td>${RN[k]}</td><td class="num">${xs.filter(x => x.ver !== 'old').length}</td><td class="num">${xs.filter(x => x.ver === 'old').length}</td></tr>` : ''; }).join('');
@@ -909,7 +910,7 @@ async function v2Stats(){
 document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.change === 'file-up' && t.dataset.purpose === 'hw' && t.closest && t.closest('.v2-sh')) (S.hwKeep ??= new Set()).add(t.dataset.ref); }, true);
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="hw-done"], [data-act="hw-undo"]'); if (a && S.hwKeep) S.hwKeep.delete(a.dataset.v); }, true);
 
-// 2026-11-30：「待处理 → 全部」先看摘要——反馈只显示两行，点「展开全文」再看三段；改期卡片点「处理改期」才展开改时间的表单和老师那一周的课。
+// 2026-11-30：「待处理 → 全部」先看摘要——反馈只显示两行，点「展开全文」再看三段；改期卡片点「选新时间，同意改期」才展开改时间的表单和老师那一周的课。
 //   点开过的记在 S.v2tdOpen 里，重画以后还开着；卡片里已经写了东西的不收（免得看不到自己写的）。单看某一类（点上面的分类）时照旧全部展开
 function v2TdFold(){
   if (typeof S === 'undefined' || S.page !== 'todo' || window.V2_TD_NOFOLD || ((S.v2chip || {}).todo || 'all') !== 'all') return;
@@ -922,7 +923,8 @@ function v2TdFold(){
     secs[0].before(sum); c.classList.toggle('fold', !isOpen); });
   document.querySelectorAll('.v2-td .v2-tdi > section.card').forEach(c => { if (c.dataset.fold || !c.querySelector(':scope > .fields')) return; const b = c.querySelector('[data-act="req-ok"]'), id = 'q:' + (b ? b.dataset.v : ''); c.dataset.fold = id;
     if (open.has(id) || touched(c)) return; c.classList.add('rq-fold');
-    const d = document.createElement('div'); d.className = 'row v2-rqx'; d.innerHTML = `<button type="button" class="btn pri sm" data-act="v2-tdx" data-v="${esc(id)}">处理改期 ›</button><span class="muted xs">点开再选新时间、看老师那一周的空档</span>`; c.appendChild(d); });
+    // 2026-12-13：收着的时候，右下角是「不同意…」「选新时间，同意改期」；点后一个才出来选时间的表单和「同意，改到这个时间」
+    const d = document.createElement('span'); d.className = 'v2-rqx'; d.innerHTML = `<button type="button" class="btn pri sm" data-act="v2-tdx" data-v="${esc(id)}" title="点开再选新时间、看老师那一周的空档">选新时间，同意改期 ›</button>`; c.querySelector('.rq-yes .acts-g')?.appendChild(d); });
 }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="v2-tdx"]'); if (!a) return;
   const open = S.v2tdOpen || (S.v2tdOpen = new Set()), id = a.dataset.v, c = a.closest('[data-fold]'); open.has(id) ? open.delete(id) : open.add(id); if (!c) return;

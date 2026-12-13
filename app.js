@@ -306,6 +306,7 @@ async function load(){
   const my = ++LOAD_SEQ, stale = () => my !== LOAD_SEQ;
   const D = await (PEEK ? rpc('app_load_peek', {ak: PEEK_ADMIN}) : rpc('app_load')); if (stale()) return; lastLoad = Date.now();
   D.changes = [];
+  if (D.me.role === 'grader') { TODAY = D.today; LOAD_ERRS = []; LOAD_STALE = 0; DB_ALL = DB = graderData(D); return; }   // 评估老师：只有「作品评估」，别的都不读（art.js）
   const errs = [];
   if (D.me.role==='admin' || D.me.role==='teacher'){ try { D.changes = await rpc('changes_load') || []; } catch(e) { errs.push('老师排课申请'); } }
   if (D.me.role==='admin' && D.me.level==='top'){ try { SHORT = Object.fromEntries((await rpc('admin_short_links')).map(x => [x.key, x.skey])); } catch(e) { errs.push('短链接'); } }
@@ -386,6 +387,7 @@ async function act(fn, args, okMsg, after){
     try { r = await rpc(fn, args); } catch(e){ toast(e.message, true); throw e; }
     try { await load(); }
     catch(e){ try { if (after) after(r); } catch(_){} render(); toast('已经保存好了，但页面没刷新出来。请刷新一下页面再看，不用再点保存', true, 6000); return r; }
+    if (/^admin_link_/.test(fn) && typeof ART !== 'undefined') ART.at = 0;   // 链接停用、删掉、改名：作品评估的名单下次打开重新读
     if (after) after(r); render(); if (okMsg) toast(typeof okMsg==='function' ? okMsg(r) : okMsg); return r;
   } finally { act.busy = false; document.body.classList.remove('busy'); }
 }
@@ -394,7 +396,7 @@ async function act(fn, args, okMsg, after){
 const app = document.getElementById('app');
 function render(){
   S.dirtyMain = false;   // 重画以后页面上没有填了一半的内容了
-  const me = ME();
+  const me = ME(); if (me.role === 'grader') return graderPage();
   const label = me.role==='admin' ? (me.owner ? '总管理' : me.level==='top' ? '教务 · 管理' : '教务') : {teacher:'任课老师', student:'学生', parent:'家长'}[me.role];
   setTimeout(labelTables);
   app.innerHTML = (PEEK ? `<div class="peek-bar" role="status"><span>正在用「打开看看」查看 <b>${esc(me.name)}</b> 的页面：只能看、不能改，不留登录记录。</span><button class="btn sm" data-act="peek-close">关掉这一页</button></div>` : '') + `<header class="top"><h1><span class="logo" aria-hidden="true">教</span>学生教务管理系统</h1>${me.owner ? bookSwitch() : ''}<span class="who"><span class="who-av" aria-hidden="true">${esc(String(me.name||'').slice(0,1))}</span><span>${esc(me.name)}${me.role==='student' ? '同学' : ''}</span>${me.role==='student' || me.role==='parent' || me.owner ? '' : `<small>${label}</small>`}</span>${['student','parent'].includes(me.role) ? '' : '<button class="btn sm" data-act="logout" title="让这台设备忘掉你的链接">退出</button>'}</header>` + (isAdmin() ? adminView() : phoneView());
@@ -649,10 +651,8 @@ function reqCard(q){ if (!L(q.lesson_id) || !course(L(q.lesson_id).course_id)) r
       <dl class="kv small"><dt>原因</dt><dd>${esc(q.reason)}</dd>${q.wish?`<dt>希望时间</dt><dd>${esc(q.wish)}</dd>`:''}</dl>
       ${q.status==='pending' ? `${rqGone(l) ? `<div class="rq-v bad" id="rq-gone-${q.id}">✕ ${rqGone(l)}，不能再同意${q.type}了。在下面写一句回复，点「不同意」把这条申请关掉。</div>` : q.type==='改期'
         ? `<div class="fields"><label class="field"><span>新日期</span><input type="date" id="rq-d-${q.id}" value="${l.date}"></label><label class="field"><span>开始（北京时间）</span><input type="time" id="rq-s-${q.id}" value="${l.start}"></label><label class="field"><span>结束</span><input type="time" id="rq-e-${q.id}" value="${l.end}"></label></div>
-           <div class="rq-free" id="rq-free-${q.id}">${rqFreeHtml(q, l.date, l.start, l.end, true)}</div>
-           <div class="row"><button class="btn pri sm" data-act="req-ok" data-v="${q.id}">同意，改到这个时间</button></div>`
-        : `<div class="row" style="align-items:flex-end"><label class="field"><span>扣学生课时${same?'（当天请假）':'（提前请假）'}</span><select id="rq-dd-${q.id}"><option value="0" ${same?'':'selected'}>不扣</option><option value="${h4(dur(l)/2)}" ${same?'selected':''}>扣 ${hTxt(dur(l)/2)} 小时（一半）</option><option value="${h4(dur(l))}">扣全部 ${hTxt(dur(l))} 小时</option></select></label><button class="btn seal sm" data-act="req-ok" data-v="${q.id}">同意请假</button></div>`}
-        <div class="row"><input type="text" id="rq-r-${q.id}" placeholder="不同意的话，写一句原因回复学生" style="flex:1;min-width:180px"><button class="btn sm" data-act="req-no" data-v="${q.id}">不同意</button></div>`
+           <div class="rq-free" id="rq-free-${q.id}">${rqFreeHtml(q, l.date, l.start, l.end, true)}</div>` : ''}
+        ${rqActs(q, l, q.type==='改期' ? '' : `<label class="field"><span>扣学生课时${same?'（当天请假）':'（提前请假）'}</span><select id="rq-dd-${q.id}"><option value="0" ${same?'':'selected'}>不扣</option><option value="${h4(dur(l)/2)}" ${same?'selected':''}>扣 ${hTxt(dur(l)/2)} 小时（一半）</option><option value="${h4(dur(l))}">扣全部 ${hTxt(dur(l))} 小时</option></select></label>`)}`
       : `<div class="small" style="color:${q.status==='accepted'?'var(--ok)':'var(--seal)'}">${q.status==='accepted'?'已同意':'未同意'}（${esc(q.handled_by)}）：${esc(q.reply)}</div>`}
     </section>`; }
 // 2026-11-28：改期卡片里当场看「选的这个时间，老师和学生有没有空」，不用跳去课表查了再回来填。
@@ -695,6 +695,16 @@ function rqFree(qid){
   const dt = box.querySelector('details');
   box.innerHTML = rqFreeHtml(q, val('rq-d-' + qid), val('rq-s-' + qid), val('rq-e-' + qid), dt ? dt.open : true);
 }
+// 2026-12-13（用户挑的小样 1）：「不同意…」「同意」挨着放右下角，一条一条往下办眼睛不用左右找。点了「不同意…」才出来写原因的框；
+//   输入框一直在页面里（只是不显示），这样别的卡片办完、整页重画的时候，写了一半的原因照旧能放回来（v2d.js 的 v2TdDraft）
+//   旧版没有「重画以后放回去」那一套，写了一半的就记在这里（编号 → 写的字），重画时直接填回
+const RQ_NO = new Map();
+document.addEventListener('input', e => { const m = /^rq-r-(.+)$/.exec(e.target?.id || ''); if (m) RQ_NO.set(m[1], e.target.value); });
+//   left：和按钮同一行、放左边的东西（请假的「扣学生课时」）
+const rqActs = (q, l, left = '') => { const gone = rqGone(l), old = !(typeof V2 !== 'undefined' && V2.ver === 'new');
+  return `<div class="rq-do ${gone || RQ_NO.has(q.id) ? 'no' : ''}" id="rq-do-${q.id}">
+    ${gone ? '' : `<div class="acts-r rq-yes">${left}<span class="acts-g"><button class="btn sm" data-act="req-no-open" data-v="${q.id}">不同意…</button><button class="btn ${q.type === '改期' ? 'pri' : 'seal'} sm" data-act="req-ok" data-v="${q.id}">${q.type === '改期' ? '同意，改到这个时间' : '同意请假'}</button></span></div>`}
+    <div class="rq-no"><input type="text" id="rq-r-${q.id}" value="${old ? esc(RQ_NO.get(q.id) || '') : ''}" aria-label="不同意的原因，学生看得到" placeholder="写一句原因回复学生"><div class="acts-r">${gone ? '' : `<button class="btn sm" data-act="req-no-x" data-v="${q.id}">返回</button>`}<button class="btn pri sm" data-act="req-no" data-v="${q.id}">不同意</button></div></div></div>`; };
 const rqFreeAll = () => document.querySelectorAll('.rq-free[id]').forEach(b => rqFree(b.id.slice(8)));
 document.addEventListener('change', e => { const m = /^rq-([dse])-(.+)$/.exec(e.target?.id || ''); if (!m) return;
   if (m[1] === 's') { const q = DB.requests.find(x => x.id === m[2]), l = q && L(q.lesson_id), en = document.getElementById('rq-e-' + m[2]);   // 开始时间改了：结束时间按原来的时长跟着走（过了半夜就不动）
@@ -721,9 +731,9 @@ function fbCard(f, o={}){
     <div class="row xs"><span class="muted">上次作业</span><span class="tag ${f.last_hw==='已完成'?'ok':f.last_hw==='未完成'?'seal':'warn'}">${esc(f.last_hw||'—')}</span>
       <span class="muted">本次作业</span><span class="tag ${f.hw_fb?'ok':f.hw_sub?'blue':'mute'}">${f.hw_fb?'已批改':f.hw_sub?'已交·待批改':'未交'}</span>
       <span class="muted">学生确认</span>${confirmTag(f)}<span class="muted">${f.status==='approved'?'家长可见':'家长暂不可见'}</span></div>
-    ${o.actions ? `<div class="row">${edit ? `<button class="btn pri sm" data-act="save-edit" data-v="${f.id}" data-ver="${esc(f.ver||'')}" data-hwv="${f.hw_ver??''}">保存修改</button><button class="btn sm" data-act="cancel-edit">取消</button>`
-      : f.status==='pending' && f.back_at ? `<button class="btn sm" data-act="fb-unback" data-v="${f.id}" data-ver="${esc(f.ver||'')}">不用改了，收回</button><button class="btn sm" data-act="edit" data-v="${f.id}">我自己改</button>`
-      : f.status==='pending' ? `<button class="btn seal sm" data-act="approve" data-v="${f.id}" data-ver="${esc(f.ver||'')}">审批通过</button><button class="btn sm" data-act="edit" data-v="${f.id}">先修改措辞</button>${f.hw_ver==null ? '' : `<button class="btn sm" data-act="fb-back" data-v="${f.id}" data-ver="${esc(f.ver||'')}">退回给老师改</button>`}`
+    ${o.actions ? `<div class="acts-r">${edit ? `<button class="btn sm" data-act="cancel-edit">取消</button><button class="btn pri sm" data-act="save-edit" data-v="${f.id}" data-ver="${esc(f.ver||'')}" data-hwv="${f.hw_ver??''}">保存修改</button>`
+      : f.status==='pending' && f.back_at ? `<button class="btn sm" data-act="edit" data-v="${f.id}">我自己改</button><button class="btn sm" data-act="fb-unback" data-v="${f.id}" data-ver="${esc(f.ver||'')}">不用改了，收回</button>`
+      : f.status==='pending' ? `${f.hw_ver==null ? '' : `<button class="btn sm" data-act="fb-back" data-v="${f.id}" data-ver="${esc(f.ver||'')}">退回给老师改</button>`}<button class="btn sm" data-act="edit" data-v="${f.id}">先修改措辞</button><button class="btn seal sm" data-act="approve" data-v="${f.id}" data-ver="${esc(f.ver||'')}">审批通过</button>`
       : `<button class="btn sm" data-act="unapprove" data-v="${f.id}">撤回审批</button>`}</div>` : ''}
   </article>`;
 }
@@ -853,8 +863,8 @@ function pgLinks(){
   const P = DB.people || [];
   const scopeTxt = p => p.role==='admin' ? (p.level==='top' ? '全部' : (p.scope||[]).map(id=>stu(id).name).join('、')||'（未分配学生）')
     : p.role==='teacher' ? '自己带的：'+(DB.courses.filter(c=>c.teacher_id===p.teacher_id).map(c=>stu(c.student_id).name).join('、')||'—')
-    : p.role==='student' ? '自己的课表、作业、上课记录' : `${stu(p.student_id).name} 的出勤、审批过的反馈、课表`;
-  const grp = [['教务','admin'],['任课老师','teacher'],['学生','student'],['家长','parent']];
+    : p.role==='grader' ? '只有「作品评估」一页：自己新建的，和教务交给 TA 的' : p.role==='student' ? '自己的课表、作业、上课记录' : `${stu(p.student_id).name} 的出勤、审批过的反馈、课表`;
+  const grp = [['教务','admin'],['任课老师','teacher'],['评估老师','grader'],['学生','student'],['家长','parent']];
   return `<div class="ph"><h2>链接与权限</h2><button class="btn" data-act="seen-clear-all">清除登录记录</button><button class="btn pri" data-act="link-new">＋ 新建链接</button></div>
   <div class="note">每个人一条专属链接，打开就能用。点「复制链接」发到对方微信。<b>链接被转发、老师离职、学生毕业</b>时，点「重新生成」或「停用」，旧链接马上失效。新增老师、学生时会自动生成链接。</div>
   <div class="note">想看学生、老师、家长那边是什么样子，点那一行的<b>「打开看看」</b>：新开一页、只能看，<b>不留登录记录</b>，这台电脑记住的也还是你自己的链接。<br>直接点开别人的链接还是会记成「最近打开」，看完可以点「清除」（只清这一条）或上面的「清除登录记录」（全部）。</div>
@@ -1328,7 +1338,7 @@ function reqModal(lid){
 function linkModal(){
   openModal(`${mHead('新建链接')}
   <div class="muted small">老师、学生、家长的链接在新增时已经自动生成。这里一般用来<b>给新的教务老师开链接</b>，或者给同一个学生多开一条家长链接（比如爸爸妈妈各一条）。</div>
-  <div class="fields"><label class="field"><span>身份</span><select id="ln-role" data-change="ln-role"><option value="normal">教务 · 普通</option><option value="top">教务 · 管理</option><option value="parent">家长</option><option value="student">学生</option><option value="teacher">任课老师</option></select></label>
+  <div class="fields"><label class="field"><span>身份</span><select id="ln-role" data-change="ln-role"><option value="normal">教务 · 普通</option><option value="top">教务 · 管理</option><option value="parent">家长</option><option value="student">学生</option><option value="teacher">任课老师</option><option value="grader">评估老师（只看得到作品评估）</option></select></label>
   <label class="field"><span>姓名</span><input type="text" id="ln-name" placeholder="例：甘老师"></label>
   <label class="field" id="ln-target-f" hidden><span>对应的人</span><select id="ln-target"></select></label></div>
   <div class="note warn" id="ln-empty" hidden></div>
@@ -1525,7 +1535,9 @@ document.addEventListener('click', async e => {
       if (q && rqGone(L(q.lesson_id))) { const r = val('rq-r-'+v); render(); const el = document.getElementById('rq-r-'+v); if (el && r) el.value = r; toast(rqGone(L(q.lesson_id)) + '，不能再同意了；可以点「不同意」回复学生', true, 7000); break; }
       const args = q.type==='改期' ? {rid:v, accept:true, reply:'', nd:val('rq-d-'+v), ns:val('rq-s-'+v), ne:val('rq-e-'+v), deduct:0} : {rid:v, accept:true, reply:'', deduct:Number(val('rq-dd-'+v))};
       await act('admin_handle_request', args, '已处理，学生和老师都能看到结果'); break; }
-    case 'req-no': await act('admin_handle_request', {rid:v, accept:false, reply:val('rq-r-'+v)}, '已回复学生'); break;
+    case 'req-no-open': { RQ_NO.set(v, ''); const b = document.getElementById('rq-do-' + v); if (b) { b.classList.add('no'); document.getElementById('rq-r-' + v).focus(); } break; }
+    case 'req-no-x': { RQ_NO.delete(v); const b = document.getElementById('rq-do-' + v); if (b) { document.getElementById('rq-r-' + v).value = ''; b.classList.remove('no'); b.querySelector('[data-act="req-no-open"]')?.focus(); } if (document.querySelector('.v2-td') && typeof v2TdDraft === 'function') S.dirtyMain = v2TdDraft().length > 0; break; }
+    case 'req-no': await act('admin_handle_request', {rid:v, accept:false, reply:val('rq-r-'+v)}, '已回复学生'); RQ_NO.delete(v); break;
     case 'mp-save': { const [sid,m]=v.split('|'); const cs=DB.courses.filter(c=>c.student_id===sid && c.active);
       const fails = [], vals = Object.fromEntries(cs.map(c => [c.id, val(`mp-${m}-${c.id}`)])), bad = []; document.body.classList.add('busy');
       try { for (const c of cs) { try { await rpc('plan_save', {cid:c.id, month:m, txt:vals[c.id]}); } catch(e){ fails.push(`${c.subject}：${e.message}`); bad.push(c.id); } } }
@@ -1593,6 +1605,7 @@ document.addEventListener('click', async e => {
       const d = {name, role: (r==='normal'||r==='top')?'admin':r, level: (r==='normal'||r==='top')?r:null, scope:[...lnScope]};
       if (r==='teacher'||r==='student'||r==='parent'){ if(!val('ln-target')){toast('请先选择对应的人',true);break;} if (r==='teacher') d.teacher_id=val('ln-target'); else d.student_id=val('ln-target'); }
       if (r==='teacher' && document.getElementById('ln-full')?.checked) d.full = true;
+      if (r==='grader') Object.assign(d, artBk());   // 归哪本账：按这个窗口现在停的
       const nk = await act('admin_link_create', {d}); closeModal(); copyText(linkOf(nk), `已生成 ${name} 的链接并复制`); break; }
     case 'go-add': closeModal(); S.page = v==='teacher' ? 'teachers' : 'students'; render(); if (v==='teacher') teacherForm(); else studentForm(); break;
     case 'scope-edit': scopeModal(v); break;
@@ -1621,7 +1634,7 @@ document.addEventListener('change', e => {
   else if (k==='tfb-s'){ S.tfbS=el.value; render(); }
   else if (k==='team'){ S.teaMonth=el.value; render(); }
   else if (k==='rq-type'){ document.getElementById('rq-wish-f').hidden = el.value!=='改期'; }
-  else if (k==='ln-role'){ const r=el.value, adm=r==='normal'||r==='top', list = r==='teacher'?DB.teachers.filter(t => !t.staff):DB.students;
+  else if (k==='ln-role'){ const r=el.value, adm=r==='normal'||r==='top'||r==='grader', list = r==='teacher'?DB.teachers.filter(t => !t.staff):DB.students;
     const emptyBox=document.getElementById('ln-empty'), noOne = !adm && !list.length;
     document.getElementById('ln-target-f').hidden=adm||noOne; document.getElementById('ln-scope-f').hidden=r!=='normal';
     document.querySelector('[data-act="link-create"]').disabled = noOne;

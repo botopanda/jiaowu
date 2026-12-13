@@ -103,7 +103,7 @@ document.addEventListener('click', e => {
 });
 
 /* ══════════════════════════════════════════════════════════════
-   学习月报（一张竖版长图，发微信给家长）
+   学习月报（一张和手机一样宽的竖图，发微信给家长）
    · 这个月：上了几节、几小时、请假、作业完成
    · 每门课：老师怎么说（课堂表现）＋ 这个月的状态标签
    · 通关进度（美术生）、接下来的出愿 / 考试、下个月计划
@@ -111,102 +111,115 @@ document.addEventListener('click', e => {
    ══════════════════════════════════════════════════════════════ */
 const SX_HUE = {'--h1':'#3b6fd4','--h2':'#22997a','--h3':'#7b5fd3','--h4':'#cf5f4d','--h5':'#bf5590','--h6':'#2496a6','--h7':'#d48828','--h8':'#5565c8','--h9':'#84943a'};
 const sxHue = subj => SX_HUE[(hue(subj).match(/--h\d/) || ['--h1'])[0]];
-// 按宽度把一段话折成几行，最多 max 行（超出的最后一行加「……」）
+// 按宽度把一段话折成几行，最多 max 行（超出的最后一行加「……」）。英文、数字不从中间断开；句号、逗号、后括号不放在一行的最前面，前括号不留在一行的最后面
+const SX_NOHEAD = '，。、；：！？）」』】》〉”’…—～·%,.!?;:)]', SX_NOTAIL = '（「『【《〈“‘([';
 function sxWrap(g, txt, w, max){
-  const out = []; let line = '', cut = false;
-  for (const ch of String(txt || '').replace(/\s*\n\s*/g, ' ')) {
-    if (g.measureText(line + ch).width > w) { out.push(line); line = ch; if (out.length === max) { cut = true; break; } } else line += ch;
+  const fit = t => g.measureText(t).width <= w, out = []; let line = [];
+  const toks = (String(txt || '').replace(/\s*\n\s*/g, ' ').match(/[A-Za-z0-9\u00C0-\u024F][A-Za-z0-9\u00C0-\u024F.,:%+\-/'’&]*|[\s\S]/gu) || []).flatMap(t => fit(t) ? [t] : [...t]);
+  for (const t of toks) {
+    if (!line.length && t === ' ') continue;
+    if (fit(line.join('') + t) || (line.length === 1 && SX_NOHEAD.includes(t))) { line.push(t); continue; }   // 一整行就一个很长的英文串：后面的逗号让它稍微出去一点，不单独放到下一行
+    let next = [t];
+    if (SX_NOHEAD.includes(t[0])) while (line.length > 1) { const p = line.pop(); next.unshift(p); if (!SX_NOHEAD.includes(p[0])) break; }
+    while (line.length > 1 && SX_NOTAIL.includes(line[line.length - 1])) next.unshift(line.pop());
+    out.push(line.join('').trimEnd()); line = next[0] === ' ' ? next.slice(1) : next;
+    if (out.length > max) break;
   }
-  if (!cut && line) out.push(line);
-  if (cut) out[max - 1] = sxFit(g, out[max - 1] + '……', w);
-  return out;
+  if (line.length) out.push(line.join(''));
+  return out.length > max ? [...out.slice(0, max - 1), sxFit(g, out[max - 1] + '……', w)] : out;
 }
+const sxTea = id => { const n = tea(id).name || ''; return /老师$/.test(n) ? n : n + '老师'; };   // 名字本来就写着「老师」的，不再加一个
 const mrBtn = sid => `<button class="btn sm" data-act="mr" data-v="${sid}">月报图片</button>`;
 
+// 2026-12-13（用户挑的小样 1）：图改成和手机一样宽的竖图、字放大。以前是 750 宽的横排，手机上缩到一半以下，字只剩五六个像素。内容没有减
 async function mrCanvas(sid, ym){
   const s = stu(sid), [y, m] = ym.split('-').map(Number), st = monthStats(sid, ym, true);   // 2026-11-28：只算审批过的反馈——教务导出的图和家长自己看到的是一个数
   const done = lsOfS(sid).filter(l => l.date.startsWith(ym) && isDone(l)), hrs = +done.reduce((a, l) => a + realH(l), 0).toFixed(2);
   const fbs = fbOfS(sid).filter(f => f.status === 'approved' && L(f.lesson_id).date.startsWith(ym));
-  const W = 750, P = 32, F = getComputedStyle(document.body).fontFamily || 'sans-serif', font = (px, b) => `${b ? 600 : 400} ${px}px ${F}`;
-  const k = 2, cv = document.createElement('canvas'); cv.width = W * k; cv.height = 4000 * k;
-  const g = cv.getContext('2d'); g.scale(k, k); g.textBaseline = 'alphabetic';
-  g.fillStyle = SX_C.bg; g.fillRect(0, 0, W, 4000);
-  const card = (x, yy, w, h) => { g.fillStyle = SX_C.card; sxRound(g, x, yy, w, h, 12); g.fill(); g.strokeStyle = SX_C.line; g.lineWidth = 1; sxRound(g, x + .5, yy + .5, w - 1, h - 1, 12); g.stroke(); };
-  const h3 = (t, yy) => { g.fillStyle = SX_C.ink; g.font = font(17, true); g.fillText(t, P, yy); return yy + 14; };
-
-  // 标题
-  const logo = await sxLogo();
-  if (logo) { g.save(); sxRound(g, W - P - 26, 34, 26, 26, 6); g.clip(); g.drawImage(logo, W - P - 26, 34, 26, 26); g.restore(); }
-  g.textAlign = 'right'; g.fillStyle = SX_C.muted; g.font = font(13); g.fillText('学生教务管理系统', W - P - (logo ? 34 : 0), 52); g.textAlign = 'left';
-  g.fillStyle = SX_C.ink; g.font = font(30, true); g.fillText(s.name, P, 64);
-  g.fillStyle = SX_C.gold; g.font = font(17, true); g.fillText(`${y} 年 ${m} 月 · 学习月报`, P, 94);
-  let yy = 122;
-
-  // 四个数字
   // 2026-11-29：这个月的图和家长首页的圆环一个算法（已上 / 本月排了几节）；以前的月份照旧（已上 / 应上）
   const curM = ym === TODAY.slice(0, 7), totM = curM ? lsOfS(sid).filter(l => l.date.startsWith(ym) && l.status !== 'cancelled').length : st.req;
-  const tiles = [[`${st.actual}/${totM}`, curM ? '已上 / 本月排课（节）' : '上课（节）'], [String(hrs), '上课时长（小时）'], [String(st.leave), '请假（次）'], [st.fbN ? `${st.hwOk}%` : '—', '作业完成']];
-  const tw = (W - P * 2 - 30) / 4;
-  tiles.forEach(([n, lb], i) => { const x = P + i * (tw + 10); card(x, yy, tw, 84);
-    g.textAlign = 'center'; g.fillStyle = i === 2 && st.leave ? SX_C.seal : SX_C.ink; g.font = font(28, true); g.fillText(n, x + tw / 2, yy + 44);
-    g.fillStyle = SX_C.muted; g.font = font(12.5); g.fillText(lb, x + tw / 2, yy + 68); g.textAlign = 'left'; });
-  yy += 84 + 34;
-
-  // 每门课：老师怎么说
+  const tiles = [[`${st.actual} / ${totM}`, curM ? '已上 / 本月排课（节）' : '上课（节）'], [String(hrs), '上课时长（小时）'], [String(st.leave), '请假（次）'], [st.fbN ? `${st.hwOk}%` : '—', '作业提交']];
   const byC = {}; fbs.forEach(f => (byC[L(f.lesson_id).course_id] ??= []).push(f));
-  const cids = Object.keys(byC);
-  yy = h3('老师怎么说', yy);
-  if (!cids.length) { g.fillStyle = SX_C.muted; g.font = font(14); g.fillText('这个月还没有审核过的课后反馈。', P, yy + 18); yy += 40; }
-  cids.forEach(cid => {
-    const c = course(cid), fs = byC[cid], last = fs[fs.length - 1], tags = [...new Set(fs.flatMap(f => f.tags || []))].slice(0, 6);
-    g.font = font(14.5); const say = sxWrap(g, last.perf || last.content, W - P * 2 - 36, 3);
-    const h = 18 + 22 + 10 + say.length * 24 + (tags.length ? 38 : 6) + 12;
-    card(P, yy, W - P * 2, h);
-    let cy = yy + 18 + 16;
-    g.fillStyle = sxHue(c.subject); sxRound(g, P + 18, cy - 12, 12, 12, 3); g.fill();
-    g.fillStyle = SX_C.ink; g.font = font(16, true); g.fillText(c.subject, P + 38, cy);
-    const sw = g.measureText(c.subject).width; g.fillStyle = SX_C.muted; g.font = font(13.5); g.fillText(`${tea(c.teacher_id).name} 老师 · 这个月 ${fs.length} 节`, P + 46 + sw, cy);
-    cy += 32; g.fillStyle = SX_C.ink; g.font = font(14.5); say.forEach(t => { g.fillText(t, P + 18, cy); cy += 24; });
-    if (tags.length) { let tx = P + 18; cy += 4; g.font = font(12.5);
-      tags.forEach(t => { const w = g.measureText(t).width + 18; g.fillStyle = '#ebf0fe'; sxRound(g, tx, cy - 15, w, 22, 11); g.fill(); g.fillStyle = '#2b4cbb'; g.fillText(t, tx + 9, cy); tx += w + 6; }); }
-    yy += h + 12;
-  });
-  yy += 18;
-
-  // 通关进度（有点检表才有）
-  const cks = typeof ckListsOf === 'function' ? ckListsOf(sid) : [];
-  if (cks.length) {
-    const items = cks.flatMap(l => l.items), cst = ckStat({items}), newly = items.filter(i => i.level >= 3 && String(i.passed_on || '').startsWith(ym)).length;
-    yy = h3('通关进度', yy); card(P, yy, W - P * 2, 86);
-    g.fillStyle = SX_C.off; sxRound(g, P + 18, yy + 22, W - P * 2 - 36, 12, 6); g.fill();
-    g.fillStyle = '#2a8a5e'; sxRound(g, P + 18, yy + 22, Math.max(12, (W - P * 2 - 36) * cst.pct / 100), 12, 6); g.fill();
-    g.fillStyle = SX_C.ink; g.font = font(15, true); const pt = `已通关 ${cst.pass} / ${cst.n} 关`; g.fillText(pt, P + 18, yy + 62);
-    const ptw = g.measureText(pt).width;
-    g.fillStyle = SX_C.muted; g.font = font(13.5);
-    g.fillText(sxFit(g, [newly ? `这个月新通关 ${newly} 关` : '', cst.cur ? `现在：${cst.cur.stage} · ${cst.cur.name}` : ''].filter(Boolean).join(' · '), W - P * 2 - 36 - ptw - 16), P + 18 + ptw + 16, yy + 62);
-    yy += 86 + 30;
-  }
-
-  // 接下来：出愿 / 考试（60 天内）＋ 下个月计划
+  const cks = typeof ckListsOf === 'function' ? ckListsOf(sid) : [], ckItems = cks.flatMap(l => l.items), cst = cks.length ? ckStat({items: ckItems}) : null;
+  const newly = ckItems.filter(i => i.level >= 3 && String(i.passed_on || '').startsWith(ym)).length;
   const ev = targetsOf(sid).map(t => ({t, nx: nextEventOf(t)})).filter(x => x.nx && x.nx.days <= 60).sort((a, b) => a.nx.days - b.nx.days).slice(0, 3);
   const nm = ymShift(ym, 1), plans = DB.courses.filter(c => c.student_id === sid && c.active).map(c => [c, planText(c.id, nm)]).filter(x => x[1]);
-  if (ev.length || plans.length) {
-    yy = h3('接下来', yy);
-    g.font = font(14); const planLines = plans.map(([c, t]) => [c, sxWrap(g, t, W - P * 2 - 130, 2)]);
-    const h = 16 + ev.length * 30 + (ev.length && plans.length ? 10 : 0) + planLines.reduce((a, [, ls]) => a + ls.length * 22 + 8, 0) + 10;
-    card(P, yy, W - P * 2, h); let cy = yy + 16 + 18;
-    ev.forEach(({t, nx}) => { g.fillStyle = nx.days <= 14 ? SX_C.seal : SX_C.gold; g.font = font(15, true); g.fillText(`还有 ${nx.days} 天`, P + 18, cy);
-      g.fillStyle = SX_C.ink; g.font = font(14.5); g.fillText(sxFit(g, `${t.school} · ${nx.label} ${+nx.date.slice(5,7)}/${+nx.date.slice(8)}`, W - P * 2 - 130), P + 112, cy); cy += 30; });
-    if (ev.length && plans.length) cy += 10;
-    planLines.forEach(([c, ls]) => { g.fillStyle = SX_C.muted; g.font = font(13.5); g.fillText(sxFit(g, `${+nm.slice(5)}月 ${c.subject}`, 88), P + 18, cy);
-      g.fillStyle = SX_C.ink; g.font = font(14); ls.forEach(t => { g.fillText(t, P + 112, cy); cy += 22; }); cy += 8; });
-    yy += h + 30;
-  }
+  const logo = await sxLogo();
 
-  // 底部
-  g.fillStyle = SX_C.muted; g.font = font(12.5); g.fillText('时间都是北京时间', P, yy); g.textAlign = 'right'; g.fillText(`${TODAY} 生成`, W - P, yy); g.textAlign = 'left';
-  const H = yy + 26, out = document.createElement('canvas'); out.width = W * k; out.height = H * k;
-  out.getContext('2d').drawImage(cv, 0, 0, W * k, H * k, 0, 0, W * k, H * k);
+  // W＝手机的宽度：在手机上点开，字就是这里写的大小
+  const W = 390, P = 18, IN = 16, CW = W - P * 2, TW = CW - IN * 2, LH = 27, MUTED = '#596477', F = getComputedStyle(document.body).fontFamily || 'sans-serif', font = (px, b) => `${b ? 700 : 400} ${px}px ${F}`;
+  // 画两遍：第一遍只算多高（go = false），第二遍才真的画，图正好这么高
+  const paint = (g, go) => {
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const text = (t, x, yy, c, px, b) => { g.font = font(px, b); if (go) { g.fillStyle = c; g.fillText(t, x, yy); } };
+    const box = (x, yy, w, h, r, c) => { if (go) { g.fillStyle = c; sxRound(g, x, yy, w, h, r); g.fill(); } };
+    const wrap = (t, px, b, w, max) => { g.font = font(px, b); return sxWrap(g, t, w, max); };
+    const h3 = (t, yy) => { text(t, P, yy + 18, SX_C.ink, 18, true); return yy + 30; };
+    if (go) { g.fillStyle = SX_C.bg; g.fillRect(0, 0, W, go); }
+
+    // 名字、几月
+    let yy = 48; wrap(s.name, 28, true, CW, 3).forEach((t, i) => { yy = 48 + i * 36; text(t, P, yy, SX_C.ink, 28, true); });
+    text(`${y} 年 ${m} 月 · 学习月报`, P, yy + 28, SX_C.gold, 17, true);
+    yy += 46;
+
+    // 四个数字：两行两列
+    const tw = (CW - 10) / 2;
+    tiles.forEach(([n, lb], i) => { const x = P + (i % 2) * (tw + 10), ty = yy + (i >> 1) * 92; box(x, ty, tw, 82, 12, SX_C.card);
+      g.textAlign = 'center'; text(n, x + tw / 2, ty + 41, i === 2 && st.leave ? SX_C.seal : SX_C.ink, 27, true); text(lb, x + tw / 2, ty + 66, MUTED, 14); g.textAlign = 'left'; });
+    yy += 92 * 2 + 14;
+
+    // 每门课：老师怎么说
+    yy = h3('老师怎么说', yy);
+    if (!Object.keys(byC).length) { text('这个月还没有审核过的课后反馈。', P, yy + 18, MUTED, 15.5); yy += 40; }
+    Object.keys(byC).forEach(cid => {
+      const c = course(cid), fs = byC[cid], last = fs[fs.length - 1], tags = [...new Set(fs.flatMap(f => f.tags || []))].slice(0, 6);
+      // 科目、老师、几节：一行放得下就一行；放不下，科目换行写全，老师和节数另起一行
+      const who = `${sxTea(c.teacher_id)} · 这个月 ${fs.length} 节`, by1 = wrap(`${c.subject} · ${who}`, 14.5, false, TW - 18, 9);
+      const say = wrap(last.perf || last.content, 17, false, TW, 12), by = by1.length < 2 ? by1 : [...wrap(c.subject, 14.5, false, TW - 18, 3), ...wrap(who, 14.5, false, TW - 18, 2)];
+      const rows = []; g.font = font(14); let tx = 0;   // 标签：放不下就换一行
+      tags.forEach(t => { const w = Math.min(TW, g.measureText(t).width + 20); if (!rows.length || tx + w > TW) { rows.push([]); tx = 0; } rows[rows.length - 1].push([t, tx, w]); tx += w + 6; });
+      const h = IN + say.length * LH + 4 + by.length * 22 + (rows.length ? 6 + rows.length * 32 : 0) + IN - 6;
+      box(P, yy, CW, h, 12, SX_C.card); let cy = yy + IN + 17;
+      say.forEach(t => { text(t, P + IN, cy, SX_C.ink, 17); cy += LH; });
+      cy += 1; box(P + IN, cy - 11, 11, 11, 3, sxHue(c.subject));
+      by.forEach(t => { text(t, P + IN + 18, cy, MUTED, 14.5); cy += 22; });
+      rows.forEach(r => { r.forEach(([t, x, w]) => { box(P + IN + x, cy - 8, w, 26, 13, '#ebf0fe'); g.font = font(14); text(sxFit(g, t, w - 20), P + IN + x + 10, cy + 10, '#2b4cbb', 14); }); cy += 32; });
+      yy += h + 10;
+    });
+    yy += 14;
+
+    // 通关进度（有点检表才有）
+    if (cst) {
+      const more = wrap([newly ? `这个月新通关 ${newly} 关` : '', cst.cur ? `现在：${cst.cur.stage} · ${cst.cur.name}` : ''].filter(Boolean).join(' · '), 15, false, TW, 3), h = 70 + more.length * 24;
+      yy = h3('通关进度', yy); box(P, yy, CW, h, 12, SX_C.card);
+      box(P + IN, yy + 18, TW, 12, 6, '#e6eaf1'); box(P + IN, yy + 18, Math.max(12, TW * cst.pct / 100), 12, 6, '#2a8a5e');
+      text(`已通关 ${cst.pass} / ${cst.n} 关`, P + IN, yy + 54, SX_C.ink, 17, true);
+      more.forEach((t, i) => text(t, P + IN, yy + 79 + i * 24, MUTED, 15));
+      yy += h + 24;
+    }
+
+    // 接下来：出愿 / 考试（60 天内）＋ 下个月计划
+    if (ev.length || plans.length) {
+      const evs = ev.map(({t, nx}) => [nx, wrap(t.school, 17, false, TW - 96, 3)]), pls = plans.map(([c, t]) => [c, wrap(t, 17, false, TW, 8)]);
+      const eh = evs.reduce((a, [, ls]) => a + ls.length * 24 + 30, 0), ph = pls.reduce((a, [, ls]) => a + 26 + ls.length * LH + 8, 0), h = IN + eh + (evs.length && pls.length ? 12 : 0) + ph + 6;
+      yy = h3('接下来', yy); box(P, yy, CW, h, 12, SX_C.card); let cy = yy + IN + 17;
+      evs.forEach(([nx, ls]) => { text(nx.days > 0 ? `还有 ${nx.days} 天` : '就是今天', P + IN, cy, nx.days <= 14 ? SX_C.seal : SX_C.gold, 17, true);
+        ls.forEach(t => { text(t, P + IN + 96, cy, SX_C.ink, 17); cy += 24; });
+        g.font = font(15); text(sxFit(g, `${+nx.date.slice(5, 7)} 月 ${+nx.date.slice(8)} 日 ${nx.label}`, TW - 96), P + IN + 96, cy - 1, MUTED, 15); cy += 30; });
+      if (evs.length && pls.length) { if (go) { g.fillStyle = SX_C.line; g.fillRect(P + IN, cy - 20, TW, 1); } cy += 12; }
+      pls.forEach(([c, ls]) => { g.font = font(15); text(sxFit(g, `${+nm.slice(5)} 月计划 · ${c.subject}`, TW), P + IN, cy - 2, MUTED, 15); cy += 26; ls.forEach(t => { text(t, P + IN, cy, SX_C.ink, 17); cy += LH; }); cy += 8; });
+      yy += h + 24;
+    }
+
+    // 底部
+    if (logo && go) { g.save(); sxRound(g, P, yy - 1, 18, 18, 4); g.clip(); g.drawImage(logo, P, yy - 1, 18, 18); g.restore(); }
+    text('学生教务管理系统', P + (logo ? 25 : 0), yy + 13, MUTED, 12.5);
+    g.textAlign = 'right'; text(`${TODAY} 生成 · 北京时间`, W - P, yy + 13, MUTED, 12.5); g.textAlign = 'left';
+    return Math.ceil(yy + 34);
+  };
+  const H = paint(document.createElement('canvas').getContext('2d'), 0), k = Math.min(3, Math.sqrt(16e6 / (W * H)), 16000 / H);   // 3 倍清晰；特别长的时候放低一点：手机画不了超过 1600 万点、或者长边超过 16384 的图
+  const out = document.createElement('canvas'); out.width = Math.round(W * k); out.height = Math.round(H * k);
+  const g = out.getContext('2d'); g.scale(k, k); paint(g, H);
   return out;
 }
 
@@ -214,11 +227,12 @@ let MR = null;   // 弹窗里正在看的 {学生, 月份}
 async function mrOpen(sid, ym){
   MR = {sid, ym}; document.body.classList.add('busy');
   try {
-    const url = (await mrCanvas(sid, ym)).toDataURL('image/png'), s = stu(sid), [y, m] = ym.split('-').map(Number);
+    const url = (await mrCanvas(sid, ym)).toDataURL('image/png'), s = stu(sid), [y, m] = ym.split('-').map(Number), parent = typeof PRO === 'function' && PRO();
+    if (url.length < 5000) throw new Error('图太长，这台手机画不出来，请换电脑打开再试');
     openModal(`<div class="row" style="justify-content:space-between;align-items:center"><h3 style="font-size:17px;margin:0">学习月报</h3>
         <span class="row"><button class="btn sm" data-act="mr-m" data-v="-1" aria-label="上个月">‹</button><b class="num">${y}.${pad(m)}</b><button class="btn sm" data-act="mr-m" data-v="1" aria-label="下个月" ${ym >= TODAY.slice(0, 7) ? 'disabled' : ''}>›</button></span></div>
-      <div class="muted small" style="margin-top:6px">${typeof PRO === 'function' && PRO() ? '手机上：<b>长按图片</b>保存到相册，或者直接转发到家庭群。电脑上：点「下载图片」。' : '手机上：<b>长按图片</b>保存或直接发给家长。电脑上：点「下载图片」。只用了教务审核过的反馈。'}</div>
-      <img src="${url}" alt="${esc(s.name)} ${y}年${m}月学习月报" style="display:block;width:100%;max-width:420px;height:auto;margin:10px auto;border:1px solid var(--line);border-radius:8px">
+      <div class="muted small" style="margin-top:6px">${innerWidth < 761 ? `<b>长按图片</b>，保存到相册或者${parent ? '发到家庭群' : '发给家长'}。` : `点「下载图片」保存，再${parent ? '发到家庭群' : '发给家长'}。`}${parent ? '' : '只用了教务审核过的反馈。'}</div>
+      <img class="mr-img" src="${url}" alt="${esc(s.name)} ${y}年${m}月学习月报">
       <div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">关闭</button><a class="btn pri" href="${url}" download="${esc(s.name)}_${y}年${m}月学习月报.png">下载图片</a></div>`, true);
   } catch(err) { toast('月报没生成出来：' + err.message, true); }
   finally { document.body.classList.remove('busy'); }
