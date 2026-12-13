@@ -189,9 +189,10 @@ async function aimRun(text, reuse, opt = {}){
 function aimBox(){
   if (typeof ME !== 'function' || ME().role !== 'admin') return '';
   return `<div class="aim-box"><h3>按学生情况找 <span class="aim-badge">AI 帮你初筛</span></h3>
-    <p>把学生的情况写成一段话：想学什么、考学部还是大学院、哪年入学、有没有留学签证、日语和英语成绩。AI 在院校库里挑出能考的、要确认的。<b>请先删掉姓名、电话、微信号</b>（这段话会发给 AI）。</p>
+    <p>把学生的情况写成一段话：想学什么、考学部还是大学院、哪年入学、有没有留学签证、日语和英语成绩。AI 在院校库里挑出能考的、要确认的。</p>
+    <p class="aim-priv">这段话会发给 AI，请先删掉姓名、电话、微信号</p>
     <textarea id="aim-text" class="aim-ta" placeholder="例：艺术生，想考动画方向的学部，2027 年 4 月入学。人在国内，没有留学签证，也不打算专门来日本考。日语 N2，EJU 日语 280，没有英语成绩。">${esc(AIM.draft)}</textarea>
-    <div class="aim-row"><button type="button" class="btn pri" data-act="aim-go" ${aimPeek() ? 'disabled' : ''}>帮我找</button><span class="muted">要等一会儿（候选多的时候分「理解、粗看、细看」三步，可能两三分钟）· 学校和日期只来自院校库 · AI 的判断可能有错，报名前要核对</span></div></div>`;
+    <div class="aim-row"><button type="button" class="btn pri" data-act="aim-go" ${aimPeek() ? 'disabled' : ''}>帮我找</button><span class="muted">大约要 2～3 分钟 · AI 的判断可能有错，报名前请核对学校的要求</span></div></div>`;
 }
 
 /* ───────── 结果页 ───────── */

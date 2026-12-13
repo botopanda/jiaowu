@@ -143,11 +143,11 @@ details>summary{cursor:pointer;list-style:none} details>summary::-webkit-details
 .ph-day.today .n{background:var(--nav);color:var(--nav-ink);border-radius:3px;padding:0 4px}
 .ph-day.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .pc{display:flex;flex-direction:column;border-left:2px solid var(--hc);background:color-mix(in srgb,var(--hc) 16%,var(--surface));border-radius:2px;padding:1px 2px;min-width:0;line-height:1.2}
-.pc .pt{font-family:var(--f-num);font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
-.pc .pn{font-size:11px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:clip}
+.pc .pt{font-family:var(--f-num);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.pc .pn{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:clip}
 .lc.pend{border-style:dashed;opacity:.85} .mk.q{background:#c98a1a} .mk.ok{background:#3f8f5a}
 .pc.lv{opacity:.5;border-left-color:var(--seal)} .pc.lv .pn{text-decoration:line-through}
-.pc .pn.long{font-size:9px;letter-spacing:-.03em}
+.pc .pn.long{font-size:11px;letter-spacing:-.05em}
 /* 考试日（升学与出愿的笔试/面试/结果日） */
 .lc.ex{border-left-color:var(--seal);background:color-mix(in srgb,var(--seal) 12%,var(--surface));cursor:default;color:var(--seal);font-weight:600}
 .pc.ex{border-left-color:var(--seal);background:color-mix(in srgb,var(--seal) 14%,var(--surface))}
@@ -158,7 +158,7 @@ details>summary{cursor:pointer;list-style:none} details>summary::-webkit-details
 /* 手机：每格最多 3 节、不显示科目；电脑/平板：页面变宽、格子变大、最多 5 节并显示科目 */
 .pc .ps,.ph-day .more.d{display:none}
 .ph-day .pc:nth-of-type(n+5){display:none}
-@media (min-width:600px){.ph-day{min-height:72px;padding:3px}.pc .pt{font-size:10.5px}.pc .pn{font-size:12.5px}.ph-grid{gap:4px}}
+@media (min-width:600px){.ph-day{min-height:72px;padding:3px}.pc .pt{font-size:11.5px}.pc .pn{font-size:12.5px}.ph-grid{gap:4px}}
 @media (min-width:900px){
   .phone{max-width:1100px}
   .ph-cal{padding:14px}
@@ -318,7 +318,7 @@ table.rt tr.rt-no td{opacity:.35}
 .pg-gt{font-size:11px;letter-spacing:.12em;color:var(--gold-text);font-weight:700;margin-bottom:2px}
 
 /* 学生端改版 */
-.pc.past{opacity:.5}
+.pc.past{background:color-mix(in srgb,var(--hc) 5%,var(--surface));border-left-color:color-mix(in srgb,var(--hc) 45%,var(--surface))} .pc.past .pn{font-weight:500}   /* 2026-12-13：上过的课只淡背景，字不变淡 */
 .sh-hi{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .sh-hi h2{font-size:20px}
 .sh-grid{align-items:start}
@@ -626,11 +626,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .msg-mine>summary{cursor:pointer;padding:4px 0}
 .msg-entry{display:block;width:100%;margin-top:12px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--r);background:var(--surface);color:var(--gold-text);font-size:13.5px;text-align:left;cursor:pointer}
 .msg-a{display:flex;flex-direction:column;gap:6px}
-.msg-a.unread{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+.msg-a.unread .msg-t{font-weight:600}
 /* 2026-12-07：留言的回复、已阅（数据库第 80 步） */
 .msg-rs{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding-left:10px;border-left:2px solid var(--line)}
 .msg-r{display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:8px;background:var(--sunk)}
-.msg-r.new{box-shadow:inset 3px 0 0 var(--gold)}
+.msg-r.new{background:var(--gold-soft)}
 .msg-r .row{flex-wrap:wrap}
 .msg-rdel{margin-left:auto;border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0 2px}
 .msg-rdel:hover{color:var(--seal)}
@@ -639,7 +639,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .msg-rf>summary::after{content:" ›"}
 .msg-rf[open]>summary{margin-bottom:6px}
 .msg-rf textarea{width:100%;min-height:70px;margin-bottom:6px}
-.msg-i.unread{box-shadow:inset 3px 0 0 var(--gold);padding-left:10px}
+.msg-i.unread .msg-t{font-weight:600}
 .msg-old>summary{cursor:pointer;padding:8px 0 4px;border-top:1px solid var(--line-2)}
 .msg-tr b{font-weight:600}
 .msg-x{display:flex;flex-direction:column;gap:6px;padding-left:26px;margin-top:2px}
@@ -939,7 +939,7 @@ button.lc:hover{background:color-mix(in srgb,var(--hc) 20%,var(--surface))}
 .ph-day.today .n{background:var(--gold);color:var(--on-gold);border-radius:999px;padding:0 6px;font-weight:600}
 .ph-day.sel{border-color:var(--gold);box-shadow:none;background:color-mix(in srgb,var(--gold-soft) 60%,var(--surface))}
 .pc{border-left:2px solid var(--hc);background:color-mix(in srgb,var(--hc) 13%,var(--surface));border-radius:4px;padding:1px 3px}
-.pc .pt{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--hc) 55%,var(--muted))}
+.pc .pt{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--hc) 30%,var(--ink))}
 .pc .pn{font-weight:600}
 @media (min-width:900px){.ph-day{border-radius:10px}.ph-day .n{padding:0 3px}.ph-day.today .n{padding:0 8px}}
 .dg{font-size:12.5px;font-weight:500;letter-spacing:.02em;margin-top:8px}
@@ -1040,7 +1040,8 @@ button.lc:hover{background:color-mix(in srgb,var(--hc) 20%,var(--surface))}
 .pc .mk.ok,.pc .mk.q{background:none;padding:0;margin-left:1px}
 .pc .mk.ok{color:var(--ok)}
 .pc .mk.q{color:var(--warn)}
-@media (max-width:599px){.pc{padding:1px 2px}}
+@media (max-width:599px){.ph-day{padding:3px 1px 4px}.pc{padding:1px 0 1px 2px}.pc .pn.long{white-space:normal;word-break:break-all;line-height:1.2;max-height:2.4em;letter-spacing:0}}
+@media (max-width:385px){.pc .pn{font-size:11px;letter-spacing:-.04em;white-space:normal;word-break:break-all;line-height:1.2;max-height:2.4em}.pc .pt{font-size:11px;letter-spacing:-.02em}}   /* 手机：三个字的名字放得下；更长的折成两行，不再缩到 9 号字 */
 
 /* ───── 表单 ───── */
 .main .card>.fields,.main .card .field>input[type=text]{max-width:780px}
@@ -1372,3 +1373,24 @@ body.dragging-files [data-drop-on].drop-hot{outline-style:solid}
 body.dragging-files [data-drop-for][data-drop-on]{position:relative}
 body.dragging-files [data-drop-for][data-drop-on]::after{content:'松手就上传';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--gold-text);background:color-mix(in srgb,var(--gold-soft) 82%,transparent);border-radius:inherit;pointer-events:none;z-index:2}
 body.dragging-files [data-drop-for][data-drop-on].drop-hot::after{background:color-mix(in srgb,var(--gold-soft) 94%,transparent)}
+/* ───────── 2026-12-13 第四次全查 ───────── */
+.note.soft{background:var(--sunk);color:var(--ink)}
+.w-note{font-size:13px;line-height:1.7}
+.w-tags{gap:6px} .w-tags .chip{min-height:36px;padding:6px 13px;font-size:14px}
+.w-tags .chip.on::before{content:"✓ "}
+.al-n{font-size:12.5px;font-weight:600;color:var(--muted);margin-left:4px}
+.stop-box{display:flex;flex-direction:column;gap:6px} .stop-box[hidden]{display:none}
+.stop-box label{display:flex;align-items:center;gap:7px;flex-wrap:wrap;cursor:pointer;font-size:13.5px}
+.stop-box input[type="radio"]{width:17px;height:17px;flex:none;margin:0}
+.stop-box input[type="date"]{width:auto;padding:4px 8px}
+.rv-theirs{white-space:pre-wrap;margin-top:-4px}
+.msg-rule{font-size:13px;color:var(--muted)} .msg-rule>summary{cursor:pointer;padding:2px 0;list-style:none} .msg-rule>summary::after{content:" ›"} .msg-rule>div{padding:4px 0 2px;line-height:1.7}
+.msg-rf{align-self:flex-end;width:100%;text-align:right} .msg-rf>summary{border:1px solid var(--line-3,var(--line));border-radius:var(--r);padding:5px 14px;min-height:34px;line-height:22px}
+.msg-rf[open]{text-align:left} .msg-rf>.row,.msg-rf>textarea{text-align:left}
+.aim-priv{font-weight:700;color:var(--warn)}
+.art-pick .btn.pri{flex:1 1 220px;min-height:46px;font-size:15px;display:flex;align-items:center;justify-content:center}
+.art-jump{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+.art-jump button{flex:1 1 120px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+.art-jump button small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.art-jump button:hover{background:var(--sunk)}
+.art-sec{scroll-margin-top:60px}

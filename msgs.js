@@ -22,6 +22,7 @@ const msgShown = () => MSGS.filter(m => DB.students.some(s => s.id === m.student
 const msgWho = m => m.from_role === 'parent' ? '家长' : '学生';
 
 /* ───────── 回复、已阅（第 80 步）：三边共用的几块 ───────── */
+const MSG_NEW = {t: '', to: '0'};   // 学生、家长自己要发的那条：写了一半去看作业再回来还在，发出去才清掉（2026-12-13）
 const MSG_DRAFT = {};   // 回复写了一半的，按留言记着：页面重画以后还在
 const msgV80 = m => Array.isArray(m.replies);   // 数据库到第 80 步了没有（没到就不出回复、已阅，免得点了报错）
 const msgRs = m => Array.isArray(m.replies) ? m.replies : [];
@@ -99,10 +100,10 @@ function sMsgBox(s){
   if (nw) msgSeenSoon();
   return `<section class="card msg-box" id="m-msg"><h3 class="sh-h">想和老师说的话</h3>
     <div class="muted small">${pr ? '对孩子学习的想法、想了解的地方、希望调整的地方，都可以写在这里。' : '上课的感受、遇到的困难、想调整的地方，都可以写在这里。'}</div>
-    <textarea id="msg-text" rows="4" maxlength="2000" placeholder="想说什么都可以，写完点「发送」"></textarea>
+    <textarea id="msg-text" rows="4" maxlength="2000" placeholder="想说什么都可以，写完点「发送」">${esc(MSG_NEW.t)}</textarea>
     <div class="msg-to">
-      <label><input type="radio" name="msg-to" value="0" checked> 只有教务老师能看到</label>
-      <label><input type="radio" name="msg-to" value="1"> 教务老师和任课老师都能看到</label>
+      <label><input type="radio" name="msg-to" value="0" ${MSG_NEW.to==='1'?'':'checked'}> 只有教务老师能看到</label>
+      <label><input type="radio" name="msg-to" value="1" ${MSG_NEW.to==='1'?'checked':''}> 教务老师和任课老师都能看到</label>
     </div>
     <div class="row"><button class="btn pri" data-act="msg-send">发送</button></div>
     ${MSGS.length ? `<details class="msg-mine" ${nw ? 'open' : ''}><summary class="muted small">我写过的（${MSGS.length} 条）${nw ? `<b class="msg-nw"> · 老师回复了，有 ${nw} 条新回复</b>` : ''}</summary>${MSGS.map(m => `<div class="msg-i">
@@ -131,8 +132,8 @@ function msgAdminExtra(m){
 /* ───────── 教务：「学生留言」页 ───────── */
 function pgMsgs(){
   const list = msgShown(), un = list.filter(m => !m.read_at).length;
-  return `<div class="ph"><h2>学生留言</h2>${un ? `<button class="btn sm" data-act="msg-all-read">全部标为已读（${un}）</button>` : ''}</div>${scopeNote()}
-  <div class="note">学生和家长在自己的链接里写的「想和老师说的话」。学生写的家长看不到，家长写的学生看不到。学生选了「任课老师也能看到」的，那位学生的任课老师也看得到、可以回复，老师看过会点「已阅」；不想让老师看的点「对任课老师屏蔽」。教务也可以直接回复，对方在自己的页面上看得到。</div>
+  return `<div class="ph"><h2>学生和家长留言</h2>${un ? `<button class="btn sm" data-act="msg-all-read">全部标为已读（${un}）</button>` : ''}</div>${scopeNote()}
+  <details class="msg-rule"><summary>谁能看到这些留言</summary><div>学生写的家长看不到，家长写的学生看不到。选了「任课老师也能看到」的，那位学生的任课老师也看得到、可以回复，看过会点「已阅」；不想让老师看的，点「对任课老师屏蔽」。教务的回复，对方在自己的页面上看得到。</div></details>
   ${list.length ? `<div class="list">${list.map(m => { const s = stu(m.student_id), toT = m.to_teacher && !m.hidden_by, tr = Array.isArray(m.t_reads) ? m.t_reads : [];
     return `<section class="card msg-a ${m.read_at ? '' : 'unread'}"><div class="row"><b>${esc(s.name)}${m.from_role === 'parent' ? '的家长' : ''}</b><span class="tag ${m.from_role === 'parent' ? 'gold' : 'mute'}">${msgWho(m)}写的</span><span class="muted small">${msgWhen(m.created_at)}</span>
         <span class="tag ${toT ? 'warn' : 'mute'}">${toT ? '任课老师也能看到' : m.to_teacher ? '已对任课老师屏蔽' : '只有教务能看到'}</span>
@@ -151,12 +152,14 @@ function pgMsgs(){
 /* ───────── 任课老师：「我的学生」最上面 ───────── */
 function msgTeacherBox(){
   const all = msgShown(), list = all.filter((m, i) => i < 20 || (msgV80(m) && !m.my_read)), old = all.filter(m => !list.includes(m));
-  const item = m => `<div class="msg-i${msgV80(m) && !m.my_read ? ' unread' : ''}"><div class="row xs"><b>${esc(stu(m.student_id).name)}${m.from_role === 'parent' ? '的家长' : ''}</b><span class="muted">${msgWhen(m.created_at)}</span>${!msgV80(m) ? '' : m.my_read ? '<span class="tag ok" style="margin-left:auto">已阅</span>' : msgRO() ? '' : `<button type="button" class="btn pri sm" style="margin-left:auto" data-act="msg-tread" data-v="${m.id}">已阅</button>`}</div>
+  const item = m => `<div class="msg-i${msgV80(m) && !m.my_read ? ' unread' : ''}"><div class="row xs"><b>${esc(stu(m.student_id).name)}${m.from_role === 'parent' ? '的家长' : ''}</b><span class="muted">${msgWhen(m.created_at)}</span>${!msgV80(m) ? '' : m.my_read ? '<span class="tag ok" style="margin-left:auto">已阅</span>' : msgRO() ? '' : `<button type="button" class="btn sm" style="margin-left:auto" data-act="msg-tread" data-v="${m.id}">已阅</button>`}</div>
       <div class="msg-t">${esc(m.text)}</div>${msgReplyList(m, 'teacher')}${msgReplyForm(m)}</div>`;
-  return all.length ? `<section class="card"><h3 style="font-size:15px">学生想和老师说的话</h3><div class="muted xs">学生或家长选了「任课老师也能看到」的留言。教务老师也能看到。${all.some(msgV80) ? '看过了点「已阅」，教务老师那边看得到；也可以直接回复。' : ''}</div>
+  return all.length ? `<section class="card"><h3 class="msg-th" style="font-size:15px">学生想和老师说的话</h3><div class="muted xs">教务老师也能看到。${all.some(msgV80) ? '看过了点「已阅」，也可以直接回复。' : ''}</div>
     ${list.map(item).join('')}${old.length ? `<details class="msg-old"><summary class="muted small">更早的留言（${old.length} 条）</summary>${old.map(item).join('')}</details>` : ''}</section>` : '';
 }
 
+document.addEventListener('input', e => { const t = e.target; if (t && t.id === 'msg-text') MSG_NEW.t = t.value; });
+document.addEventListener('change', e => { const t = e.target; if (t && t.name === 'msg-to' && t.checked) MSG_NEW.to = t.value; });
 document.addEventListener('input', e => { const t = e.target && e.target.closest ? e.target.closest('[data-msgr]') : null; if (t) MSG_DRAFT[t.dataset.msgr] = t.value; });
 document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
@@ -167,7 +170,9 @@ document.addEventListener('click', async e => {
       const txt = val('msg-text').trim(), toT = document.querySelector('input[name="msg-to"]:checked')?.value === '1';
       if (!txt) { toast('先写点什么再发送', true); return; }
       if (toT && !confirm('这条留言你选了「任课老师也能看到」，确定发送吗？')) return;
-      await act('msg_send', {txt, to_teacher: toT}, toT ? '已发送，教务老师和任课老师能看到' : '已发送，只有教务老师能看到');
+      const keep = {...MSG_NEW}; MSG_NEW.t = ''; MSG_NEW.to = '0';   // 先清再发：发成功页面会重画，写的字不能又回到框里；没发成再放回去
+      try { await act('msg_send', {txt, to_teacher: toT}, toT ? '已发送，教务老师和任课老师能看到' : '已发送，只有教务老师能看到'); }
+      catch(err) { MSG_NEW.t = keep.t || txt; MSG_NEW.to = toT ? '1' : '0'; throw err; }
     }
     if (k === 'msg-do') {
       const [id, what] = a.dataset.v.split('|');

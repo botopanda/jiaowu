@@ -608,7 +608,7 @@ function pkList(q){
 }
 function tgCollect(){
   const g = id => document.getElementById(id)?.value ?? '';
-  const d = {tier:g('tg-tier'), seq:g('tg-seq'), school:g('tg-school'), exam_way:g('tg-way'), requirement:g('tg-req'), score_req:g('tg-score'), status:g('tg-status'), doc_status:g('tg-doc'), next_step:g('tg-next'), program_id:g('tg-pid'), round_id:g('tg-rid')};
+  const d = {tier:g('tg-tier'), seq:g('tg-seq'), school:g('tg-school'), exam_way:g('tg-way'), requirement:g('tg-req'), score_req:g('tg-score'), status:g('tg-status'), result:g('tg-result'), doc_status:g('tg-doc'), next_step:g('tg-next'), program_id:g('tg-pid'), round_id:g('tg-rid')};
   DATE_KEYS.forEach(([k]) => d[k] = g('tg-'+k));
   const xi = tgExamInfo(); if (xi) d.exam_info = xi;   // 考试时间、备注（去院校库选完回来还在）
   d.updated_at = g('tg-ver');   // 打开窗口时这所学校的「最后改动时间」（第 46 步：保存时对不上就不保存）
@@ -953,7 +953,7 @@ async function progImportFile(file){
     ${mix.length ? `<div class="note" id="imp-mix"><b>有 ${mix.length} 个专业，各轮写得不一样：</b>已经按轮次分开写了（【Ⅰ期】…【Ⅱ期】…）；有的轮空着没写的，只记在写了的那几轮上。<br><span class="muted xs">${mix.slice(0, 5).map(x => esc(`${x.name}：${x.cols.join('、')}`)).join('<br>')}</span>${mix.length > 5 ? `<details class="muted xs"><summary>……共 ${mix.length} 个，点开看全部</summary>${mix.slice(5, 2000).map(x => esc(`${x.name}：${x.cols.join('、')}`)).join('<br>')}</details>` : ''}</div>` : ''}
     ${warn.length ? `<div class="note warn"><b>有 ${warn.length} 处要留意：</b><br>${warn.slice(0,12).map(esc).join('<br>')}${warn.length>12?`<br>……还有 ${warn.length-12} 处`:''}</div>` : ''}
     <div class="list">${list.slice(0,30).map(p => `<div class="li small"><div class="grow"><b>${esc(p.school)}</b> ${esc(progName(p))} <span class="muted">${p.year} · ${esc(p.level||'学部')}${p.field?' · '+esc(p.field):''}</span><br><span class="muted xs">${p.rounds.map(r => esc(r.name||'（未命名）') + (r.apply_end?` ${dS(r.apply_end)} 截止`:'')).join('、') || '没有轮次'}</span></div></div>`).join('')}${list.length>30?`<div class="muted xs">……共 ${list.length} 个</div>`:''}</div>
-    <div class="row"><button class="btn pri" data-act="prog-import-go">确认导入</button><button class="btn" data-act="close">算了</button></div>`, true);
+    <div class="row"><button class="btn pri" data-act="prog-import-go">确认导入</button><button class="btn" data-act="close">取消</button></div>`, true);
   } catch(e) { toast(e.message, true); }
 }
 

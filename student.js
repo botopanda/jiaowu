@@ -122,9 +122,9 @@ function sHomework2(s){
     return `<div class="les hw-i" style="--hc:${hue(c.subject)}"><div style="min-width:0;flex:1">
       <div class="row xs">${subjTag(c.subject)}<span class="muted">${esc(tName(c.teacher_id))} · ${sMD(l.date)} 布置</span><span style="margin-left:auto" class="tag ${f.hw_fb?'ok':f.hw_sub?'blue':'warn'}">${f.hw_fb?'已批改':f.hw_sub?'已交':'未交'}</span></div>
       <div class="hw-t">${esc(f.hw)}</div>${fileList(f.id,'hwref','老师给的作业图片')}
-      ${now && !f.hw_sub ? `<input type="text" id="hw-${f.id}" class="hw-note" value="${esc((S.hwNote && S.hwNote[f.id]) ?? f.hw_note ?? '')}" placeholder="给老师带句话（选填）" maxlength="200"><div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
-      ${now && f.hw_sub && !f.hw_fb ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
-      ${fileList(f.id,'hw',`${who}交的作业`)}${fileList(f.id,'grade','老师的批改')}
+      ${now && !f.hw_sub ? `<input type="text" id="hw-${f.id}" class="hw-note" data-q="${f.hw_q ?? ''}" value="${esc(hwNoteOf(f))}" placeholder="给老师带句话（选填）" maxlength="200"><div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF', undefined, 'pri')}<button class="btn sm" data-act="hw-done" data-v="${f.id}" data-q="${f.hw_q ?? ''}">做完了，不用传</button></div>` : ''}
+      ${now && f.hw_sub && !f.hw_fb ? `${hwNoteLeft(f)}<div class="row">${uploadBtn('hw', f.id, '继续补传')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" data-q="${f.hw_q ?? ''}" title="交错了、还没做完？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
+      ${fileList(f.id,'hw',`${who}交的作业`)}${fileList(f.id,'grade','老师的批改')}${fileList(f.id,'hwold','以前那一稿的')}
       ${f.hw_note?`<div class="muted xs">${who}说：${esc(f.hw_note)}</div>`:''}${f.hw_fb?`<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>`:''}</div></div>`; };
   return `${todo.length ? `<div class="dg">还没交 · ${todo.length} 份</div>${todo.map(f => item(f, true)).join('')}` : olderUn ? `<div class="card todo-ok"><b>这次的作业交了</b><span class="muted small">下面还有 ${olderUn} 份以前没交的</span></div>` : '<div class="card todo-ok"><b>目前没有要交的作业</b><span class="muted small">新作业会出现在这里</span></div>'}
   ${done.length ? `<div class="dg">这次的作业 · 已交</div>${done.map(f => item(f, true)).join('')}` : ''}
@@ -137,24 +137,27 @@ function sFbBody(f){
 }
 function sFbRow(f){
   const l = L(f.lesson_id), c = course(l.course_id), snip = String(f.content || '').slice(0, 26) + (String(f.content || '').length > 26 ? '…' : '');
-  return `<details class="card fbx" style="--hc:${hue(c.subject)}"><summary><div class="fbx-h"><span class="num fbx-d">${sMD(l.date)}</span>${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))}</span>
+  return `<details class="card fbx" style="--hc:${hue(c.subject)}"><summary><div class="fbx-h"><span class="num fbx-d">${sMD0(l.date)}</span>${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))}</span>
     <span style="margin-left:auto">${f.confirm ? confirmTag(f) : PRO() ? '' : '<span class="tag warn">待确认</span>'}</span></div><div class="fbx-s muted small">${esc(snip)}</div></summary>
     <div class="fb">${sFbBody(f)}</div></details>`;
 }
+// 上课记录先列 60 节；再早的点一下接着列（以前只有 60 节，没有往前翻的地方，2026-12-13）
+const recMore = n => { const on = S.recN || 60; return n > on ? `<div class="row" style="justify-content:center;margin-top:8px"><button type="button" class="btn sm" data-act="rec-more">看更早的（还有 ${n - on} 节）</button></div>` : ''; };
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-act="rec-more"]')) { S.recN = (S.recN || 60) + 60; render(); } });
 function sFeedback2(s){
   const all = fbOfS(s.id).slice().reverse(), pend = all.filter(f => !f.confirm), rest = all.filter(f => f.confirm);
   if (!all.length) return '<div class="empty">还没有上课记录</div>';
   let out = '';
-  if (PRO()) { let m0 = ''; all.slice(0, 60).forEach(f => { const m = L(f.lesson_id).date.slice(0,7); if (m !== m0) { out += `<div class="dg">${ymLabel(m)}</div>`; m0 = m; } out += sFbRow(f); });
-    return `<div class="muted xs">每节课后老师写的反馈，教务老师审核后显示在这里。</div>${out}`; }
+  if (PRO()) { let m0 = ''; all.slice(0, S.recN || 60).forEach(f => { const m = L(f.lesson_id).date.slice(0,7); if (m !== m0) { out += `<div class="dg">${ymLabel(m)}</div>`; m0 = m; } out += sFbRow(f); });
+    return `<div class="muted xs">每节课后老师写的反馈，教务老师审核后显示在这里。</div>${out}${recMore(all.length)}`; }
   if (pend.length) out += `<div class="dg">待确认 · ${pend.length} 节</div><div class="muted xs" style="margin-top:-4px">上完课点一下，这节课上得怎么样（只给教务看）。</div>` + pend.map(f => {
     const l = L(f.lesson_id), c = course(l.course_id);
     return `<section class="card fbp" style="--hc:${hue(c.subject)}"><div class="fbx-h"><span class="num fbx-d">${sMD(l.date)}</span>${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))}</span></div>
       <details><summary class="muted small">看老师写的反馈</summary><div class="fb">${sFbBody(f)}</div></details>
       <div class="row"><span class="muted xs">这节课：</span><button class="btn pri sm" data-act="confirm" data-v="${f.id}|满意">满意</button><button class="btn sm" data-act="confirm" data-v="${f.id}|不满意">不满意</button></div></section>`; }).join('');
   let last = '';
-  rest.slice(0, 60).forEach(f => { const m = L(f.lesson_id).date.slice(0,7); if (m !== last) { out += `<div class="dg">${ymLabel(m)}</div>`; last = m; } out += sFbRow(f); });
-  return out;
+  rest.slice(0, S.recN || 60).forEach(f => { const m = L(f.lesson_id).date.slice(0,7); if (m !== last) { out += `<div class="dg">${ymLabel(m)}</div>`; last = m; } out += sFbRow(f); });
+  return out + recMore(rest.length);
 }
 
 /* ───────── 我的 ───────── */
@@ -186,8 +189,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'hw-open') { const p = document.getElementById('hwp-' + a.dataset.v); if (p) { p.hidden = !p.hidden; if (!p.hidden) p.querySelector('textarea')?.focus(); } }
   if (a.dataset.act === 'hw-undo') {   // 点错「我完成了」：老师批改前可以撤回
-    if (!confirm('撤回「我完成了」？\n这份作业会回到「还没交」，已经传的照片会留着，做完了再点一次「我完成了」就行。')) return;
-    act('student_hw_undo', {fid: a.dataset.v}, '已撤回，这份作业回到「还没交」了').catch(() => {});
+    if (!confirm('撤回这份作业？\n会回到「还没交」，已经传的照片会留着，做完了再交一次就行。')) return;
+    act('student_hw_undo', {fid: a.dataset.v, ...(a.dataset.q ? {q: Number(a.dataset.q)} : {})}, '已撤回，这份作业回到「还没交」了').catch(async err => { if (/题目刚刚改过/.test(String((err && err.message) || ''))) { try { await load(); render(); } catch(_) {} toast(err.message, true, 8000); } });
   }
   if (a.dataset.act === 'jump') document.getElementById(a.dataset.v)?.scrollIntoView({behavior: 'smooth', block: 'start'});
 });

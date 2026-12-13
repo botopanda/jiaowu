@@ -46,7 +46,7 @@ function pgWeek(){
     <div class="seg">${[['all','全部'],['s','按学生'],['t','按老师']].map(([k,t])=>`<button class="${S.calType===k?'on':''}" data-act="caltype" data-v="${k}">${t}</button>`).join('')}</div>
     ${whoList.length ? `<select id="cal-who" data-change="calwho"><option value="">选择${S.calType==='s'?'学生':'老师'}…</option>${whoList.map(x=>`<option value="${x.id}" ${S.calId===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
   </div>
-  <div class="row"><h3 style="font-size:16px">${esc(range)}｜${esc(title)}</h3><span class="muted xs">共 ${ls.length} 节 · ${+hours.toFixed(1)} 小时 · 北京时间 · ${slotLegend()}${isAdmin()?' · <b>点空白处直接排课</b>':''}</span></div>
+  <div class="row"><h3 style="font-size:16px">${esc(range)}｜${esc(title)}</h3><span class="muted xs">共 ${ls.filter(l => l.status === 'scheduled').length} 节 · ${+hours.toFixed(1)} 小时${ls.some(l => l.status === 'cancelled') ? ` · 取消 ${ls.filter(l => l.status === 'cancelled').length} 节` : ''} · 北京时间 · ${slotLegend()}${isAdmin()?' · <b>点空白处直接排课</b>':''}</span></div>
   <div class="wk-wrap"><div class="wk-grid">
     <div class="wk-hd wk-corner"></div>${days.map((d, i) => `<div class="wk-hd ${d===TODAY?'today':''} ${i>=5?'we':''}">周${WD[pd(d).getDay()]}<b>${+d.slice(8)}</b></div>`).join('')}
     ${exs.length ? `<div class="wk-exh">考试</div>${days.map(d => `<div class="wk-exd ${d===TODAY?'today':''}" ${isAdmin()?`data-act="ex-new" data-v="${d}" title="点空白处在这天加考试"`:''}>${exs.filter(e => e.date===d).map(exChip).join('')}</div>`).join('')}` : ''}

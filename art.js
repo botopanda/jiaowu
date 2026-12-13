@@ -38,6 +38,7 @@ async function artFn(body){
   if (!r.ok) throw new Error((j && (j.error || j.message)) || (r.status === 404 ? 'AI 评估的小程序还没有部署' : 'AI 服务暂时用不了，请稍后再试'));
   return j || {};
 }
+const artBk = () => ME().owner ? {bk: (typeof S !== 'undefined' && S.book) || 'all'} : {};   // 存的时候带上这个窗口停在哪本账（数据库第 84 步）：两个窗口各停一本账时也不会记错
 const artBook = () => (typeof S !== 'undefined' && S.book) || '';
 const artSeq = () => ART.seq || 0;
 // 总管理切了账本（全部 / Project K / Panda）：上一本账读来的东西全部撤掉、重新读
@@ -94,7 +95,17 @@ function artPatch(){
   const a = document.getElementById('art-first'), b = document.getElementById('art-final');
   if (!a || !b || !ART.cur) return;
   a.innerHTML = artFirstBox(ART.cur); b.innerHTML = artFinalBox(ART.cur);
+  const j = document.getElementById('art-jump'); if (j) j.innerHTML = artJump(ART.cur);
 }
+// 评估页很长：顶上放三个跳转，顺便写清楚每一步到哪了（2026-12-13）
+function artJump(r){
+  const of = st => (r.runs || []).filter(u => u.stage === st), busy = xs => xs.some(u => u.status === 'queued' || u.status === 'running');
+  const f = of('first'), z = of('final').slice(-1), n = (r.comments || []).length;
+  const st = (xs, none) => busy(xs) ? '评估中' : xs.some(u => u.status === 'ok') ? '评好了' : xs.length ? '没成功' : none;
+  return [['first', 'AI 初评', st(f, '还没评')], ['cm', '老师点评', n ? `${n} 条` : '还没写'], ['final', '最终评估', st(z, '还没出')]]
+    .map(([k, t, s]) => `<button type="button" data-act="art-jump" data-v="${k}">${t}<small>${s}</small></button>`).join('');
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-act="art-jump"]'); if (a) document.getElementById('art-s-' + a.dataset.v)?.scrollIntoView({behavior: 'smooth', block: 'start'}); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ART.cur && ART.view === 'detail' && artOnPage() && !ART.timer) artWatch(); });
 
 /* ───────── 页面：教务、任课老师 ───────── */
@@ -159,6 +170,7 @@ function artDetail(r){
   const cbody = dr.comment !== undefined ? dr.comment : (!staff && mine ? mine.body : '');
   return `<div class="art-top"><button class="btn sm" data-act="art-back">‹ 返回</button><h2 class="art-h">${esc(artWho(r))}<small>${esc(r.level)} · ${esc(r.field)}</small></h2>
       ${staff ? `<span class="art-acts"><button class="btn sm" data-act="art-edit" ${PEEK ? 'disabled' : ''}>修改信息</button><button class="btn sm danger" data-act="art-del" ${PEEK ? 'disabled' : ''}>删除</button></span>` : ''}</div>
+    <nav class="art-jump" id="art-jump" aria-label="跳到">${artJump(r)}</nav>
     ${r.target || r.note ? `<div class="art-info">${r.target ? `<div><span class="muted">目标</span>${esc(r.target)}</div>` : ''}${r.note ? `<div><span class="muted">背景</span>${artP(r.note)}</div>` : ''}</div>` : ''}
     <section class="card art-sec" ${staff && !PEEK ? 'data-drop-for="art-file"' : ''}><h3>① 作品 <span class="muted small">${r.pages.length} 页</span>
         ${staff ? `<span class="art-acts"><label class="btn sm pri ${PEEK ? 'off' : ''}" for="art-file">上传图片 / PDF</label><input type="file" id="art-file" accept="image/*,.pdf,application/pdf" multiple hidden ${PEEK ? 'disabled' : ''}>
@@ -176,8 +188,8 @@ function artDetail(r){
           <button class="btn sm" data-act="art-tpl-del" ${PEEK ? 'disabled' : ''}>删掉选中的模板</button>` : ''}
         <button class="btn sm" data-act="art-tpl-save" ${PEEK ? 'disabled' : ''}>把上面这段存成模板</button>
         <button class="btn sm pri" data-act="art-crit-save" style="margin-left:auto" ${PEEK ? 'disabled' : ''}>保存评估标准</button></div></section>` : ''}
-    <section class="card art-sec"><h3>${staff ? '③' : '②'} AI 初评</h3><div id="art-first">${artFirstBox(r)}</div></section>
-    <section class="card art-sec"><h3>${staff ? '④' : '③'} 老师点评</h3>
+    <section class="card art-sec" id="art-s-first"><h3>${staff ? '③' : '②'} AI 初评</h3><div id="art-first">${artFirstBox(r)}</div></section>
+    <section class="card art-sec" id="art-s-cm"><h3>${staff ? '④' : '③'} 老师点评</h3>
       ${(r.comments || []).map(c => `<div class="art-cm"><div class="row"><b>${esc(c.name)}</b>${c.by ? `<span class="muted xs">${esc(c.by)} 代填</span>` : ''}<span class="muted xs">${artTime(c.updated_at)}</span>
           ${c.mine && !PEEK ? `<span style="margin-left:auto">${staff ? `<button class="btn sm" data-act="art-cm-edit" data-v="${c.id}">改</button> ` : ''}<button class="btn sm" data-act="art-cm-del" data-v="${c.id}">删</button></span>` : ''}</div><p>${artP(c.body)}</p></div>`).join('') || '<p class="muted small">还没有老师点评。</p>'}
       <label class="art-lab" for="art-cm">${staff ? (dr.cid ? '改这条点评' : '添一条老师点评（老师在微信里说的，可以贴在这里）') : (mine ? '改我的点评' : '写我的点评')}</label>
@@ -186,7 +198,7 @@ function artDetail(r){
         ${staff && dr.cid ? `<button class="btn sm" data-act="art-cm-cancel">不改了</button>` : ''}
         <button class="btn sm pri" data-act="art-cm-save" style="margin-left:auto" ${PEEK ? 'disabled' : ''}>保存点评</button></div>
       <p class="muted xs">最终评估会把老师点评和 AI 初评合起来；两边说得不一样时，以老师点评为准。点评的内容会发给 AI（不带是谁写的），请不要写学生的姓名。</p></section>
-    <section class="card art-sec"><h3>${staff ? '⑤' : '④'} 最终评估</h3><div id="art-final">${artFinalBox(r)}</div></section>`;
+    <section class="card art-sec" id="art-s-final"><h3>${staff ? '⑤' : '④'} 最终评估</h3><div id="art-final">${artFinalBox(r)}</div></section>`;
 }
 // 用到的标准（通用的，或这个方向 / 专业的）在评完以后改过
 const artRubOld = u => u && u.rub_old ? '<p class="art-warn">评完以后，AI 设置里的评估标准（通用的那套，或者这个方向 / 专业的那套）改过。这份结果是按原来的标准评的，要按新标准请重新评一次。</p>' : '';
@@ -213,7 +225,7 @@ function artFirstBox(r){
       : `<button class="btn pri" data-act="art-run" data-v="first" ${PEEK || !r.pages.length || !on.length ? 'disabled' : ''}>${runs.length ? '重新初评' : '开始 AI 初评'}</button>`}
     <span class="muted small">${on.length ? `会用：${on.map(p => `${esc(p.name)}（${ART_FOCUS[p.focus] || '都做'}）`).join('、')}` : '现在没有开着的 AI 可以做初评' + (isTop() ? '，请到「AI 设置」里打开' : '，请联系教务·管理')}${!r.pages.length ? '。先上传作品' : ''}</span></div>`;
   if (!runs.length) return btn + (staff ? '' : '<p class="muted small">教务还没有让 AI 评。</p>');
-  return btn + (busy ? `<p class="art-wait">${staff ? '已经交给 AI 了。整本作品集一般要几分钟，有时更久；这一页会自己更新，也可以先关掉、过一会儿再回来看。' : 'AI 正在评，评好以后这里会更新（要等教务那边打开过这一页）。'}</p>` : '')
+  return btn + (busy ? `<p class="art-wait">${staff ? '正在初评，一般要几分钟。可以先离开，过一会儿再回来看。' : 'AI 正在评，评好以后这里会更新（要等教务那边打开过这一页）。'}</p>` : '')
     + `<div class="art-rtabs">${runs.map(u => `<button class="${cur && cur.id === u.id ? 'on' : ''}" data-act="art-rtab" data-v="${u.id}">${artStatus(u)}</button>`).join('')}</div>`
     + (cur ? `<div class="art-run">${cur.status === 'ok' ? artStale(r, cur) + artRubOld(cur) : ''}${cur.status === 'failed' ? `<p class="art-warn">${esc(cur.error || '没有评成')}</p>` : ''}
         ${staff && cur.status !== 'ok' && !busy ? `<button class="btn sm" data-act="art-run-one" data-v="${esc(cur.provider)}" ${PEEK ? 'disabled' : ''}>只让 ${esc(cur.pname)} 再评一次</button>` : ''}
@@ -246,7 +258,7 @@ function artFinalBox(r){
       : `<button class="btn pri" data-act="art-run" data-v="final" ${PEEK || !can ? 'disabled' : ''}>${u ? '重新出最终评估' : '出最终评估'}</button>`}
     <span class="muted small">${!on ? '现在没有开着的 AI 可以做最终评估' + (isTop() ? '，请到「AI 设置」里打开' : '') : firstBusy ? '初评还在评，等它评完' : !(firstOk || (r.comments || []).length) ? '先让 AI 初评，或者先写一条老师点评' : `由 ${esc(on.name)} 对着作品把初评核对一遍，再和老师点评合起来`}</span></div>`;
   if (!u) return btn + (staff ? '' : '<p class="muted small">还没有最终评估。</p>');
-  if (busy) return btn + '<p class="art-wait">已经交给 AI 了，一般要几分钟，有时更久；这一页会自己更新，也可以先关掉、过一会儿再回来看。</p>';
+  if (busy) return btn + '<p class="art-wait">正在出最终评估，一般要几分钟。可以先离开，过一会儿再回来看。</p>';
   if (u.status === 'failed') return btn + `<p class="art-warn">${esc(u.error || '没有评成')}</p>`;
   const o = artNorm(u.out);
   if (!o) return btn + old + `<p class="muted small">AI 没有按固定的格式写，下面是它原样回的：</p><pre class="art-raw">${esc(String(u.raw || ''))}</pre>` + artFoot(u);
@@ -519,7 +531,7 @@ function sArtLoad(){
 function sArt(s){
   if (!ART.sq){ if (!ART.sqp) sArtLoad().then(() => render()); return '<h2 class="art-h">AI 看画</h2><div class="empty">正在读取…</div>'; }
   const d = ART.sq, full = d.limit > 0 && d.used >= d.limit, dr = ART.draft;
-  const head = `<h2 class="art-h">AI 看画</h2><p class="muted small">传一张自己的画，AI 帮你看哪里画得不好、怎么改。目前是测试版，AI 的点评只作参考，具体以老师的评价为准。</p>`;
+  const head = `<h2 class="art-h">AI 看画</h2><p class="muted small">传一张自己的画，看看哪里画得好、下一步怎么练。目前是测试版，AI 的点评只作参考，具体以老师的评价为准。</p>`;
   if (d.err) return head + `<div class="empty">${esc(d.err)}<br><button class="btn sm" data-act="aq-reload">再读一次</button></div>`;
   if (!d.on) return head + '<div class="empty">AI 看画暂时没有开放。有问题请联系教务老师。</div>' + d.items.map(q => artQuickItem(q)).join('');   // 以前看过的还在
   if (!d.agreed) return head + `<section class="card art-sec"><h3>用之前请先看一下</h3>
@@ -529,7 +541,7 @@ function sArt(s){
   return head + `<section class="card art-sec" data-drop-for="aq-file"><h3>传一张画</h3>
       <div class="art-kinds" role="group" aria-label="画的种类">${ARTQ_KINDS.map(k => `<button type="button" class="${(dr.qkind || '素描') === k ? 'on' : ''}" data-act="aq-kind" data-v="${k}" ${PEEK ? 'disabled' : ''}>${k}</button>`).join('')}</div>
       <label class="art-lab" for="aq-ask">有特别想问的吗？（可以不写）</label><input type="text" id="aq-ask" maxlength="500" value="${esc(dr.qask || '')}" placeholder="例：手的比例对不对？暗部是不是太黑了？" ${PEEK ? 'disabled' : ''}>
-      <div class="row art-row"><label class="btn pri ${full || ART.sqBusy || PEEK ? 'off' : ''}" for="aq-file">${ART.sqBusy ? esc(ART.sqBusy) : '选一张画'}</label><input type="file" id="aq-file" accept="image/*" hidden ${full || ART.sqBusy || PEEK ? 'disabled' : ''}>
+      <div class="row art-row art-pick"><label class="btn pri ${full || ART.sqBusy || PEEK ? 'off' : ''}" for="aq-file">${ART.sqBusy ? esc(ART.sqBusy) : '选一张画'}</label><input type="file" id="aq-file" accept="image/*" hidden ${full || ART.sqBusy || PEEK ? 'disabled' : ''}>
         <span class="muted small">${d.limit ? `今天已经看了 ${d.used} / ${d.limit} 张${full ? '，明天再来' : ''}` : '拍照或者选相册里的图都可以（JPG、PNG）'}</span></div></section>`
     + (d.items.length ? d.items.map(q => artQuickItem(q)).join('') : '<div class="empty">还没有传过画。</div>');
 }
@@ -550,7 +562,7 @@ async function sArtSend(file){
   } catch(e) { ART.sqBusy = ''; toast(e.message, true, 6000); await sArtLoad(); render(); }
 }
 // 学生首页上的入口
-function sArtEntry(){ return ME().role === 'student' ? `<button class="art-entry" data-act="tab" data-v="g">画完想知道哪里要改？让 AI 帮你看看 ›</button>` : ''; }
+function sArtEntry(){ return ME().role === 'student' ? `<button class="art-entry" data-act="tab" data-v="g">画完想听听意见？让 AI 帮你看看 ›</button>` : ''; }
 
 /* ───────── 点击、输入 ───────── */
 document.addEventListener('input', e => {
@@ -605,7 +617,7 @@ document.addEventListener('click', async e => {
     case 'af-save': await run(async () => {
       const g = id => document.getElementById(id).value.trim(), lv = g('af-level'), f0 = g('af-field'), field = f0 === '其他（自己写）' ? g('af-other') : f0, sid = g('af-sid') || null;
       const cur = v ? r : null;
-      const id = await rpc('art_save', {rid: v || null, sid, who: sid ? '' : g('af-who'), level: lv, field, target: g('af-target'), note: g('af-note'), criteria: cur ? (artDraft(cur.id).criteria !== undefined ? artDraft(cur.id).criteria : cur.criteria) : ''});
+      const id = await rpc('art_save', {...artBk(), rid: v || null, sid, who: sid ? '' : g('af-who'), level: lv, field, target: g('af-target'), note: g('af-note'), criteria: cur ? (artDraft(cur.id).criteria !== undefined ? artDraft(cur.id).criteria : cur.criteria) : ''});
       closeModal(); await artLoad(); await artOpen(id, true); render(); }, v ? '改好了' : '建好了，现在上传作品'); break;
     case 'art-del': if (r && confirm(`确定删除「${artWho(r)}」这份评估吗？作品页、AI 的评估、老师点评都会一起删掉，恢复不了。`)) await run(async () => { await rpc('art_del', {rid: r.id}); clearTimeout(ART.timer); ART.cur = null; ART.view = 'list'; await artLoad(); render(); }, '已删除'); break;
     case 'art-page': artLight(v); break;
@@ -613,11 +625,11 @@ document.addEventListener('click', async e => {
     case 'art-clear': if (r && confirm(`把这 ${r.pages.length} 页作品全部清空吗？`)) await run(async () => { await rpc('art_page_del', {rid: r.id, ids: null}); await artOpen(r.id, true); render(); }, '已清空'); break;
     case 'art-move': if (r) await run(async () => { const [id, d] = v.split('|'), ids = r.pages.map(g => g.id), i = ids.indexOf(id), j = i + (+d); if (i < 0 || j < 0 || j >= ids.length) return;
       [ids[i], ids[j]] = [ids[j], ids[i]]; await rpc('art_page_order', {rid: r.id, ids}); await artOpen(r.id, true); render(); artLight(ART.cur.pages[j].no); }); break;
-    case 'art-crit-save': if (r) await run(async () => { await rpc('art_save', {rid: r.id, sid: r.student_id, who: r.who, level: r.level, field: r.field, target: r.target, note: r.note, criteria: document.getElementById('art-crit').value});
+    case 'art-crit-save': if (r) await run(async () => { await rpc('art_save', {...artBk(), rid: r.id, sid: r.student_id, who: r.who, level: r.level, field: r.field, target: r.target, note: r.note, criteria: document.getElementById('art-crit').value});
       delete artDraft(r.id).criteria; await artOpen(r.id, true); render(); }, '评估标准保存好了'); break;
     case 'art-tpl-save': { const body = document.getElementById('art-crit').value.trim(); if (!body) { toast('上面还没有写内容', true); break; }
       const title = prompt('给这个模板起个名字（比如：动漫·重点看人体）'); if (!title || !title.trim()) break;
-      await run(async () => { await rpc('art_tpl_save', {tid: null, title: title.trim(), body}); await artLoad(); render(); }, '存成模板了'); break; }
+      await run(async () => { await rpc('art_tpl_save', {...artBk(), tid: null, title: title.trim(), body}); await artLoad(); render(); }, '存成模板了'); break; }
     case 'art-tpl-del': { const id = (document.getElementById('art-tpl') || {}).value; if (!id) { toast('先在左边选一个模板', true); break; }
       if (confirm('删掉这个模板吗？')) await run(async () => { await rpc('art_tpl_del', {tid: id}); await artLoad(); render(); }, '模板删掉了'); break; }
     case 'art-cm-save': if (r) await run(async () => { const dr = artDraft(r.id), body = document.getElementById('art-cm').value, as = (document.getElementById('art-as') || {}).value || '';
@@ -628,7 +640,7 @@ document.addEventListener('click', async e => {
     case 'art-rtab': ART.curTab = v; artPatch(); break;
     case 'art-run': case 'art-run-one': if (r) await run(async () => {
       const stage = k === 'art-run' ? v : 'first', dr = artDraft(r.id);
-      if (dr.criteria !== undefined && dr.criteria !== r.criteria) await rpc('art_save', {rid: r.id, sid: r.student_id, who: r.who, level: r.level, field: r.field, target: r.target, note: r.note, criteria: dr.criteria});   // 没点保存的评估标准也带上
+      if (dr.criteria !== undefined && dr.criteria !== r.criteria) await rpc('art_save', {...artBk(), rid: r.id, sid: r.student_id, who: r.who, level: r.level, field: r.field, target: r.target, note: r.note, criteria: dr.criteria});   // 没点保存的评估标准也带上
       const res = await artFn({kind: 'start', rid: r.id, stage, one: k === 'art-run-one' ? v : null});
       delete dr.criteria; ART.curTab = '';
       await artOpen(r.id, true); render();

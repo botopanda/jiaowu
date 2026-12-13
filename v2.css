@@ -818,3 +818,17 @@ body.v2:not([data-theme="night"]) .v2-td .li .btn.pri,body.v2:not([data-theme="n
 }
 /* 夜间模式：周课表表头「今天」的日期，亮蓝底上用深色字（以前是白字，看不清） */
 body.v2[data-theme="night"] .v2-wk-h.today b{color:#0d1b29}
+/* ───────── 2026-12-13 第四次全查 ───────── */
+body.v2 .note.soft{background:var(--sunk)}
+body.v2 .w-tags .chip{padding:7px 14px}
+.v2-flag.bad{color:#a33330}
+body.v2:not([data-theme="night"]) .tag.seal,body.v2:not([data-theme="night"]) .v2-flag.bad{color:#a33330!important}
+.v2-paytbl th.r,.v2-paytbl td.r{text-align:right}
+.v2-paytbl td.amt{font-weight:600}
+.v2-paytbl tbody tr.click:hover>td{background:var(--sunk)}
+.v2-tdm.hot{color:var(--seal);font-weight:700}
+.v2-recacts{border-top:1px solid var(--line-2);padding-top:9px;margin-top:4px}
+.v2-rps{font-size:14px;line-height:1.5}
+button.v2-say2{display:block;width:100%;border:0;font:inherit;font-size:15px;line-height:1.6;color:var(--ink);text-align:left;cursor:pointer}
+.v2-ring .s{font-size:12.5px}
+.v2-how{font-size:13px;color:var(--muted)} .v2-how>summary{cursor:pointer;padding:4px 0;list-style:none} .v2-how>summary::after{content:" ›"}

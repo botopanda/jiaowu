@@ -2,7 +2,7 @@
    文件上传（作业照片、上课笔记、批改文件）和工资审核 / 结算
    依赖 app.js 里的工具和数据。
    ══════════════════════════════════════════════════════════════ */
-const PURPOSE_LABEL = {hw: '作业', note: '上课笔记', grade: '批改', hwref: '作业图片'};
+const PURPOSE_LABEL = {hw: '作业', note: '上课笔记', grade: '批改', hwref: '作业图片', hwold: '以前那一稿的'};
 const fileUrl = f => `${SB_URL}/storage/v1/object/public/files/${f.path}`;
 const filesOf = (ref, purpose) => (DB.files || []).filter(f => f.ref === ref && (!purpose || f.purpose === purpose));
 const isImg = f => /^image\//.test(f.mime || '') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.path);
@@ -12,15 +12,15 @@ function fileList(ref, purpose, label){
   const fs = filesOf(ref, purpose);
   if (!fs.length) return '';
   // 2026-11-19：按链接编号认是不是自己传的（同名不会认错）。2026-11-28：老师批改过的作业，学生不能再删原图（数据库也挡）
-  const canDel = f => (isTop() || f.mine) && !(ME().role === 'student' && f.purpose === 'hw' && (DB.feedbacks.find(x => x.id === f.ref) || {}).hw_fb);
+  const canDel = f => (isTop() || f.mine) && !(ME().role === 'student' && (f.purpose === 'hwold' || (f.purpose === 'hw' && (DB.feedbacks.find(x => x.id === f.ref) || {}).hw_fb)));
   return `<div class="files">${label ? `<span class="muted xs">${label}</span>` : ''}${fs.map(f => `<span class="fitem">
     <a href="${fileUrl(f)}" target="_blank" rel="noopener" title="${esc(f.name)}">${isImg(f) ? `<img src="${fileUrl(f)}" alt="${esc(f.name)}" loading="lazy">` : `<span class="fpdf">PDF</span><span class="fname">${esc(f.name)}</span>`}</a>
     ${canDel(f) ? `<button class="fdel" data-act="file-del" data-v="${f.id}" aria-label="删除这个文件">×</button>` : ''}</span>`).join('')}</div>`;
 }
 // 上传按钮
-function uploadBtn(purpose, ref, label, accept = 'image/*,.pdf,application/pdf'){
-  const id = `up-${purpose}-${ref}`;
-  return `<label class="btn sm" for="${id}" style="display:inline-block">${label}</label><input type="file" id="${id}" accept="${accept}" ${purpose === 'cvp' ? '' : 'multiple'} data-change="file-up" data-purpose="${purpose}" data-ref="${ref}" hidden>`;
+function uploadBtn(purpose, ref, label, accept = 'image/*,.pdf,application/pdf', cls = ''){
+  const id = `up-${purpose}-${ref}`, f0 = purpose === 'hw' || purpose === 'grade' ? DB.feedbacks.find(x => x.id === ref) : null, ver = f0 ? (purpose === 'hw' ? f0.hw_q : f0.hw_ver) : null;   // 画出来时看到的是第几道题 / 第几稿（第 84 步）：中途换了题、学生重交了，这一张就不收
+  return `<label class="btn sm ${cls}" for="${id}" style="display:inline-block">${label}</label><input type="file" id="${id}" accept="${accept}" ${purpose === 'cvp' ? '' : 'multiple'} data-change="file-up" data-purpose="${purpose}" data-ref="${ref}" ${ver != null ? `data-ver="${ver}"` : ''} hidden>`;
 }
 
 // 照片上传前压缩：长边最多 1800 像素，转成 JPEG
@@ -37,11 +37,11 @@ async function shrink(file){
   } catch(e) { return file; }   // 浏览器读不了（比如有些 HEIC），就原样上传
 }
 const MIME_BY_EXT = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif'};
-async function uploadOne(file, purpose, ref){
+async function uploadOne(file, purpose, ref, ver){
   const f = await shrink(file), isCv = /^cv/.test(purpose), max = isCv ? 20 : 10;   // 老师履历的文件（cv / cvp / cvw）走单独的通道
   if (f.size > max * 1024 * 1024) throw new Error(`「${file.name}」超过 ${max}MB，请压缩后再传`);
   const ext = (f.name.split('.').pop() || '').toLowerCase() || (f.type === 'application/pdf' ? 'pdf' : 'jpg');
-  const path = await rpc(isCv ? 'cv_ticket' : 'file_ticket', isCv ? {kind: purpose, tid: ref, ext} : {purpose, ref, ext});
+  const path = await rpc(isCv ? 'cv_ticket' : 'file_ticket', isCv ? {kind: purpose, tid: ref, ext} : {purpose, ref, ext, ...(ver != null && ver !== '' ? {ver: Number(ver)} : {})});
   let r;
   try {
     r = await fetch(`${SB_URL}/storage/v1/object/files/${path}`, {
@@ -54,15 +54,17 @@ async function uploadOne(file, purpose, ref){
 document.addEventListener('change', async e => {
   const el = e.target;
   if (!el.dataset || el.dataset.change !== 'file-up' || !el.files.length) return;
-  const files = [...el.files], purpose = el.dataset.purpose, ref = el.dataset.ref;
+  const files = [...el.files], purpose = el.dataset.purpose, ref = el.dataset.ref, ver = el.dataset.ver;
   document.body.classList.add('busy'); toast(`正在上传 ${files.length} 个文件…`);
   const fails = [];
   try {
-    for (const f of files) { try { await uploadOne(f, purpose, ref); } catch(err) { fails.push(`「${f.name}」${err.message}`); } }
+    for (const f of files) { try { await uploadOne(f, purpose, ref, ver); } catch(err) { fails.push(`「${f.name}」${err.message}`); } }
     // 2026-11-25：上传完会重画页面——同一条记录上已经写了、还没提交的字（比如批改意见）先记下，画完放回去
-    const keep = ref ? [...document.querySelectorAll('#app textarea[id], #app input[type="text"][id]')].filter(x => x.id.includes(ref) && x.value !== x.defaultValue).map(x => [x.id, x.value]) : [];
+    const keep = ref ? [...document.querySelectorAll('#app textarea[id], #app input[type="text"][id]')].filter(x => x.id.includes(ref) && !/^rd-/.test(x.id) && x.value !== x.defaultValue).map(x => [x.id, x.value]) : [];
     try { await load(); render(); reopenModal(); keep.forEach(([id, v]) => { const x = document.getElementById(id); if (x && x.value !== v) { x.value = v; S.dirtyMain = true; const d = x.closest('.v2-det'); if (d) d.dataset.dirty = '1'; } }); } catch(err) {}
     if (fails.length) toast(`${files.length - fails.length} 个传上了，${fails.length} 个没传上：${fails.join('；')}。只要再选没传上的那几个就行`, true, 9000);
+    else if (purpose === 'hw') { const f0 = DB.feedbacks.find(x => x.id === ref), l0 = f0 && L(f0.lesson_id);   // 2026-12-13：写清楚是哪一份、一共交了几张
+      toast(`${l0 ? `${course(l0.course_id)?.subject || ''} ${sMD(l0.date)} 的作业：` : ''}已经交了 ${filesOf(ref, 'hw').length} 个文件，老师能看到了`); }
     else toast({hw: '作业已上传，老师能看到了', hwref: '作业图片已上传，学生能看到了', ck: '作品已上传', cv: '简历已上传', cvp: '照片已更新', cvw: '作品已上传'}[purpose] || '已上传，学生能看到了');
   } catch(err) { toast(err.message, true); }
   finally { document.body.classList.remove('busy'); el.value = ''; }
@@ -110,8 +112,8 @@ function payBadge(tid, ym){
 }
 // 第 59 步：结算时把这个月这位老师的逐节明细存下来（时长、单价、金额），以后改了课也看得出当时发了多少
 function payDetail(tid, ym){
-  const rows = payLs(tid, ym).filter(l => paidH(l) > 0).map(l => { const c = course(l.course_id);
-    return {id: l.id, sid: c.student_id, d: l.date, s: l.start, e: l.end, stu: stu(c.student_id).name, subj: c.subject, h: paidH(l), rate: c.rate || 0, cur: curOf(c), st: l.status}; });
+  const rows = payLs(tid, ym).filter(l => paidH(l) > 0).map(l => { const c = course(l.course_id), rp = rateOf(c, l.date);   // 单价按那天的算（第 84 步）
+    return {id: l.id, sid: c.student_id, d: l.date, s: l.start, e: l.end, stu: stu(c.student_id).name, subj: c.subject, h: paidH(l), rate: rp.rate || 0, cur: curOf(rp), st: l.status}; });
   // 2026-11-28：当初就是在这一格（这本账、这个月、这位老师）结算的、现在已经不在这一格的课（学生转去了另一本账，或者课被改到了别的月份），
   //   也按它现在的样子算进来——这样和存下的明细比：只是换了地方的不报改动；之后改了时长、单价的照样报；删掉的照样报「现在没有了」。
   //   这些课只有在这一格已经结算时才会在名单里，所以不会被带进一次新的结算
@@ -119,8 +121,8 @@ function payDetail(tid, ym){
     if ([...pp.values()].includes(key)) {
       const src = isOwner() && S.book === 'mine' && typeof DB_ALL !== 'undefined' && DB_ALL ? DB_ALL : DB;   // Panda 视图里，转去 K 的学生的课要到全部数据里找；K 视图只看 K 自己的（转去 Panda 的不露出来）
       const cs = new Map(src.courses.map(c => [c.id, c])), ss = new Map(src.students.map(x => [x.id, x])), have = new Set(rows.map(r => r.id));
-      src.lessons.filter(l => pp.get(l.id) === key && !have.has(l.id) && cs.has(l.course_id)).forEach(l => { const c = cs.get(l.course_id), h = paidH(l);
-        if (h > 0) rows.push({id: l.id, sid: c.student_id, d: l.date, s: l.start, e: l.end, stu: (ss.get(c.student_id) || {}).name || '', subj: c.subject, h, rate: c.rate || 0, cur: curOf(c), st: l.status}); });
+      src.lessons.filter(l => pp.get(l.id) === key && !have.has(l.id) && cs.has(l.course_id)).forEach(l => { const c = cs.get(l.course_id), rp = rateOf(c, l.date), h = paidH(l);
+        if (h > 0) rows.push({id: l.id, sid: c.student_id, d: l.date, s: l.start, e: l.end, stu: (ss.get(c.student_id) || {}).name || '', subj: c.subject, h, rate: rp.rate || 0, cur: curOf(rp), st: l.status}); });
     } }
   const amt = {}; rows.forEach(r => amt[r.cur] = (amt[r.cur] || 0) + curRound(r.h * r.rate, r.cur));
   return {v: 1, h: +rows.reduce((a, r) => a + r.h, 0).toFixed(2), amt, rows};
@@ -162,7 +164,12 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const v = a.dataset.v;
   try {
-    if (a.dataset.act === 'file-del') { e.preventDefault(); await act('file_delete', {fid: v}, '已删除'); reopenModal(); }
+    if (a.dataset.act === 'file-del') { e.preventDefault();
+      // 2026-12-13：教务正在「先修改措辞」时删这条反馈的图（换题时页面就是这么提示的）：删图会换版本号，写好的字和「换了一道题」别当成过期的丢掉
+      const ref = ((DB.files || []).find(x => x.id === v) || {}).ref, ed = ref && S.editing === ref ? ['content', 'perf', 'hw', 'hwnew'].map(k => `ed-${k}-${ref}`).map(id => [id, document.getElementById(id)?.value]).filter(x => x[1] != null) : [];
+      S.tdMine = ref || null;
+      try { await act('file_delete', {fid: v}, '已删除'); } finally { S.tdMine = null; }
+      ed.forEach(([id, t]) => { const el = document.getElementById(id); if (el && el.value !== t) { el.value = t; S.dirtyMain = true; } }); reopenModal(); }
     if (a.dataset.act === 'pay') { e.stopPropagation(); const [tid, ym, what, on] = v.split('|');
       if (what === 'settled' && on === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 2026-11-23：页面开久了，别拿旧数据算结算明细
         const was = a.dataset.sig || '', now = paySig(payDetail(tid, ym));

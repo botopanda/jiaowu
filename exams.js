@@ -66,10 +66,12 @@ function examForm(o={}){
   <div class="row"><button class="btn pri" data-act="ex-save" data-v="${editing?`${o.tid}|${o.kind}`:''}">保存</button>${editing?`<button class="btn sm" data-act="exam" data-v="${o.tid}|${t[o.kind]}">返回</button>`:''}</div>`);
   exTgChanged();
 }
+// 现在说的是哪一所：选了已有的就是它；选「新学校」但手填的名字和这位学生已有的一模一样，也算那一所（数据库就是这样认的，2026-12-13）
+const exCur = () => { const tg = val('ex-tg'); if (tg !== '__new') return exTarget(tg); const n = val('ex-school').trim().slice(0, 200); return n && val('ex-stu') ? targetsOf(val('ex-stu')).find(x => x.school === n) : null; };
 // 加考试（不是修改）时：选的学校已经有这种考试，就把原来的时间、备注带出来（自己改过框里的字就不动）
 function exPrefill(){
   if (val('ex-old')) return;
-  const t = exTarget(val('ex-tg')), k = val('ex-k'), inf = t && t[k] ? ((t.exam_info||{})[k] || {}) : {};
+  const t = exCur(), k = val('ex-k'), inf = t && t[k] ? ((t.exam_info||{})[k] || {}) : {};
   [['ex-time', inf.time], ['ex-note', inf.note]].forEach(([id, v]) => { const el = document.getElementById(id); if (el && !el.dataset.dirty) el.value = v || ''; });
 }
 function exTgOpts(sid, tid){
@@ -94,10 +96,11 @@ const exProgText = p => `${p.school}／${progName(p)}`;
 // 这所学校这种考试原来已经有别的日子：提醒保存后会改成这天（一所学校每种只记一天）
 function exWarn(){
   const box = document.getElementById('ex-warn'); if (!box) return;
-  const t = exTarget(val('ex-tg')), k = val('ex-k'), old = val('ex-old'), d = val('ex-d');
-  box.textContent = !t || !t[k] || k===old ? ''
+  const t = exCur(), k = val('ex-k'), old = val('ex-old'), d = val('ex-d');
+  box.dataset.seen = t ? `${t.id}|${exKeyOf(t, k)}` : '';   // 记下现在给他看的是哪一所、那一场原来是什么：保存时对一下
+  box.textContent = (t && tgOff(t) ? '这所学校标了「已放弃」或者已经有结果了，课表上不会显示它以后的考试。' : '') + (!t || !t[k] || k===old ? ''
     : t[k]===d ? `这所学校这天已经有「${exLabel(t,k)}」，保存会更新这一场${old?'':'（下面带出了原来的时间、备注）'}。`
-    : `这所学校的「${exLabel(t,k)}」原来是 ${sMD(t[k])}，保存后改成 ${d ? sMD(d) : '这天'}${old?'':'（原来的时间、备注已带出来）'}。一所学校每种只记一天；另有一天的话，写在备注里。`;
+    : `这所学校的「${exLabel(t,k)}」原来是 ${sMD(t[k])}${[exInfoOf(t,k).time, exInfoOf(t,k).note].filter(Boolean).map(x => ' ' + x).join('')}，保存后改成 ${d ? sMD(d) : '这天'}${old?'':'（原来的时间、备注已带出来）'}。一所学校每种只记一天；另有一天的话，写在备注里。如果是另一轮，选「新学校」，学校名后面写上是哪一轮（比如 Ⅱ期）。`);
 }
 
 async function exSave(v){
@@ -108,7 +111,10 @@ async function exSave(v){
   else {
     const tg = val('ex-tg');
     if (!val('ex-stu')) { toast('请选学生', true); return; }
-    if (tg && tg!=='__new') d.target_id = tg;
+    { const t = exCur(), now = t ? `${t.id}|${exKeyOf(t, d.kind)}` : '', box = document.getElementById('ex-warn');   // 窗口开着的时候别人刚加了同一所 / 改了这一场：先给他看，不直接盖
+      if (box && (box.dataset.seen || '') !== now) { exPrefill(); exWarn(); toast('这所学校刚刚有人记过，请看一下窗口里的提醒再保存', true, 7000); return; } }
+    const same = exCur();   // 已有的学校（包括手填了同一个名字的）：带上打开时看到的那一场，别人中途改过就不盖
+    if (same) { d.target_id = same.id; d.was_key = exKeyOf(same, d.kind); }
     else {
       d.student_id = val('ex-stu'); d.school = val('ex-school').trim();
       if (!d.school) { toast('请选或填写学校', true); return; }
@@ -162,11 +168,11 @@ document.addEventListener('click', async e => {
   } catch(err) { /* act() 已经提示过 */ }
 });
 // 自己在时间、备注框里打过字：之后换类型、换学校时不再自动带出原来的
-document.addEventListener('input', e => { if (e.target.id==='ex-time' || e.target.id==='ex-note') e.target.dataset.dirty = '1'; });
+document.addEventListener('input', e => { if (e.target.id==='ex-time' || e.target.id==='ex-note') e.target.dataset.dirty = '1'; if (e.target.id==='ex-school') { exPrefill(); exWarn(); } });
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]'); if (!el) return;
   const k = el.dataset.change;
   if (k==='ex-stu') { const sel = document.getElementById('ex-tg'); if (sel) sel.innerHTML = exTgOpts(el.value); exTgChanged(); }
   if (k==='ex-tg') exTgChanged();
-  if (k==='ex-warn') exWarn();
+  if (k==='ex-warn') { exPrefill(); exWarn(); }
 });

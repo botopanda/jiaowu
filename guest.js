@@ -42,7 +42,7 @@ async function rpc(fn, args){
 
 /* ───────── 画面 ───────── */
 function view(){
-  const head = `<h1>AI 看画</h1><p class="g-sub">传一张自己的画，AI 帮你看哪里画得不好、怎么改。<br>目前是测试版，AI 的点评只作参考。</p>`, d = G.d;
+  const head = `<h1>AI 看画</h1><p class="g-sub">传一张自己的画，看看哪里画得好、下一步怎么练。<br>目前是测试版，AI 的点评只作参考。</p>`, d = G.d;
   if (G.err) return `<div class="center"><h2>${esc(G.err)}</h2>${G.net ? '<p><button class="btn" data-g="reload">再试一次</button></p>' : ''}</div>`;
   if (!d) return '<div class="center"><h2>AI 看画</h2><p>加载中…</p></div>';
   if (!d.joined) return head + (d.stop ? `<section class="card g-card"><p class="g-note">${esc(d.stop)}。</p></section>` : `<section class="card g-card">

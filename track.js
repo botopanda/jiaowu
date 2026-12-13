@@ -21,6 +21,7 @@ const OPT = {
   scoreKind: ['初始测评','阶段模考','正式考试','校内测验','其他'],
   docStatus: ['待梳理','资料收集中','已确认','已放弃'],
   applyStatus: ['未开始','准备中','已提交','已完成','需调整'],
+  applyResult: ['合格','候补','落榜','放弃'],
   tier: ['冲刺','目标','保底'],
   reviewStatus: ['待跟进','已完成','需调整','暂缓'],
   fuType: ['听写','阶段测试','模考','作业检查','面谈','家长沟通','学习计划调整','其他'],
@@ -42,18 +43,23 @@ const reviewsOf = sid => (DB.reviews||[]).filter(x => x.student_id===sid);
 const fusOf = sid => (DB.followups||[]).filter(x => x.student_id===sid);
 const reviewOf = (sid, ym) => reviewsOf(sid).find(r => r.ym===ym);
 const ageOf = b => { if (!b) return ''; const d=pd(b), t=pd(TODAY); let a=t.getFullYear()-d.getFullYear(); if (t.getMonth()<d.getMonth() || (t.getMonth()===d.getMonth() && t.getDate()<d.getDate())) a--; return a; };
-const fmtYMD = s => s ? `${+s.slice(5,7)}/${+s.slice(8,10)}` : '';
+const fmtYMD = s => s ? sMD(s) : '';   // 不是今年的会带上年份（app.js）
 const tgtLabel = ym => ym && /^\d{4}-\d{2}$/.test(ym) ? `${ym.slice(0,4)}年${+ym.slice(5)}月` : (String(ym || '').replace(/[<>&"'`]/g, '') || '—');   // 2026-11-22：不是年月格式的旧数据，去掉会被当成网页代码的字符
 const rvHas = r => !!(r && (r.content || r.self_eval || r.teacher_eval || r.talk || r.conclusion || r.next_focus));   // 月报有没有内容（家长那边和教务预览用同一个判断）
 
 /* ───────── 下一个要发生的出愿日期 ───────── */
+// 这所学校还要提醒哪几种日子（2026-12-13）：已放弃、落榜的都不用了；合格的只剩办手续
+const tgKeys = t => tgOff(t) ? [] : t.result==='合格' ? DATE_KEYS.filter(([k]) => k==='procedure_due') : DATE_KEYS;
+// 出愿结果的小标签。学生、家长那边不写「落榜」「放弃」，只写「已结束」
+const tgResTxt = t => ['student','parent'].includes(ME().role) && ['落榜','放弃'].includes(t.result) ? '已结束' : t.result || '';
+const tgResTag = t => t.result ? `<span class="tag ${t.result==='合格'?'ok':t.result==='候补'?'warn':'mute'}">${esc(tgResTxt(t))}</span>` : '';
 function nextEventOf(t){
-  const ev = DATE_KEYS.map(([k,l]) => [t[k], l]).filter(([d]) => d && d >= TODAY).sort((a,b) => a[0].localeCompare(b[0]));
+  const ev = tgKeys(t).map(([k,l]) => [t[k], l]).filter(([d]) => d && d >= TODAY).sort((a,b) => a[0].localeCompare(b[0]));
   return ev[0] ? {date: ev[0][0], label: ev[0][1], days: dBetween(TODAY, ev[0][0])} : null;
 }
 function upcomingEvents(days=45){
   const out = [];
-  (DB.targets||[]).forEach(t => DATE_KEYS.forEach(([k,l]) => { if (t[k] && t[k] >= TODAY && dBetween(TODAY,t[k]) <= days) out.push({t, date:t[k], label:l, days:dBetween(TODAY,t[k])}); }));
+  (DB.targets||[]).forEach(t => tgKeys(t).forEach(([k,l]) => { if (t[k] && t[k] >= TODAY && dBetween(TODAY,t[k]) <= days) out.push({t, date:t[k], label:l, days:dBetween(TODAY,t[k])}); }));
   return out.sort((a,b) => a.date.localeCompare(b.date));
 }
 
@@ -95,7 +101,7 @@ function targetCard(t, edit){
   const nx = nextEventOf(t);
   return `<section class="card tg" style="display:flex;flex-direction:column;gap:6px">
     <div class="row"><span class="tag ${TIER_CLS[t.tier]}">${t.tier} ${t.seq}</span><b style="font-family:var(--f-disp);font-size:15px;margin-right:auto">${esc(t.school)}</b>
-      <span class="tag ${t.status==='已完成'?'ok':t.status==='需调整'?'seal':t.status==='未开始'?'mute':'blue'}">${esc(t.status||'未开始')}</span>
+      ${tgResTag(t) || `<span class="tag ${t.status==='已完成'?'ok':t.status==='需调整'?'seal':t.status==='未开始'?'mute':'blue'}">${esc(t.status||'未开始')}</span>`}
       ${edit ? `<button class="btn sm" data-act="tg-edit" data-v="${t.id}">编辑</button>` : ''}</div>
     ${t.exam_way || t.requirement ? `<div class="small">${t.exam_way?`<span class="muted">入试方式</span> ${esc(t.exam_way)}　`:''}${t.requirement?`<span class="muted">入试要求</span> ${esc(t.requirement)}`:''}</div>` : ''}
     ${t.score_req ? `<div class="small"><span class="muted">分数要求</span> ${esc(t.score_req)}</div>` : ''}
@@ -107,14 +113,14 @@ function targetCard(t, edit){
 }
 function targetsView(sid, edit){
   const ts = targetsOf(sid);
-  if (!ts.length) return `<div class="muted small">还没有大学目标</div>`;
+  if (!ts.length) return `<div class="muted small">还没有志望校</div>`;
   return OPT.tier.map(tr => { const g = ts.filter(t => t.tier===tr); return g.length ? `<div class="dg">${tr}大学</div>${g.map(t=>targetCard(t, edit)).join('')}` : ''; }).join('');
 }
 function reviewCard(r, opt={}){
   const sec = (l, v) => v ? `<div class="sec"><b>${l}</b><p>${esc(v)}</p></div>` : '';
   return `<article class="card fb small"><div class="row"><b style="font-family:var(--f-disp);font-size:15px;margin-right:auto">${ymLabel(r.ym)}</b>
     <span class="tag ${r.status==='已完成'?'ok':r.status==='需调整'?'seal':'mute'}">${esc(r.status||'待跟进')}</span>${opt.edit?`<button class="btn sm" data-act="rv-open" data-v="${r.student_id}|${r.ym}">编辑</button><button class="btn sm danger" data-act="rv-del" data-v="${r.student_id}|${r.ym}">删除</button>`:''}</div>
-    ${sec('本月课程内容', r.content)}${sec('学生自我评价', r.self_eval)}${sec('老师评价', r.teacher_eval)}${sec('本月面谈', r.talk)}${sec('任务 / 跟进结论', r.conclusion)}${sec('下月重点', r.next_focus)}
+    ${sec('本月课程内容', r.content)}${sec('学生自我评价', r.self_eval)}${sec('老师评价', r.teacher_eval)}${sec('本月面谈', r.talk)}${sec('商量好的事', r.conclusion)}${sec('下月重点', r.next_focus)}
     ${!r.content && !r.self_eval && !r.teacher_eval && !r.talk ? '<div class="muted">还没有内容</div>' : ''}</article>`;
 }
 function fuCard(f, edit){
@@ -137,7 +143,7 @@ function studentTrackTab(id, tab){
       <div class="row"><button class="btn pri sm" data-act="sc-add" data-v="${id}">保存成绩</button></div></div></details>` : ''}
     ${scoresOf(id).length ? `<details class="card"><summary class="small"><b>全部记录（${scoresOf(id).length}）</b></summary><div class="list" style="margin-top:6px">${scoresOf(id).slice().reverse().map(x=>`<div class="li small"><span class="num">${x.date}</span><span class="grow">${esc(x.metric)} <b class="num">${x.score}</b>${x.full_score?`/${x.full_score}`:''} <span class="muted">${esc(x.kind||'')} ${esc(x.note||'')}</span></span>${canEdit?`<button class="btn sm danger" data-act="sc-del" data-v="${x.id}">删除</button>`:''}</div>`).join('')}</div></details>` : ''}`;
   if (tab==='target') return `<div class="hint" style="margin:0">冲刺、目标、保底各几所，每所的入试要求和出愿日程。学生和家长能看到。</div>
-    ${canEdit?`<div class="row"><button class="btn pri sm" data-act="tg-new" data-v="${id}">＋ 添加大学</button></div>`:''}${targetsView(id, canEdit)}`;
+    ${canEdit?`<div class="row"><button class="btn pri sm" data-act="tg-new" data-v="${id}">＋ 添加志望校</button></div>`:''}${targetsView(id, canEdit)}`;
   if (tab==='review'){
     const ym = TODAY.slice(0,7), cur = reviewOf(id, ym), past = reviewsOf(id).filter(r=>r.ym!==ym).slice().reverse();
     return `<div class="hint" style="margin:0">每月一条：学生在自己的链接里写自我评价，教务填其余部分。状态改成「已完成」后家长和任课老师才能看到（「补充说明」只有教务看得到）。</div>
@@ -156,12 +162,12 @@ function pgApply2(){
   const ev = upcomingEvents(60);
   const all = (DB.targets||[]).slice().sort((a,b)=> (nextEventOf(a)?.date||'9999').localeCompare(nextEventOf(b)?.date||'9999'));
   return `<div class="ph"><h2>升学与出愿</h2></div>${scopeNote()}
-  <div class="hint">所有学生的大学目标和出愿日程。在学生档案 → 点学生 →「升学」里添加和修改。</div>
+  <div class="hint">所有学生的志望校和出愿日程。在学生档案 → 点学生 →「升学」里添加和修改。</div>
   <section class="card"><h3>接下来 60 天的日程</h3>${ev.length ? `<div class="list">${ev.map(e=>`<div class="li"><span class="tag ${e.days<=7?'seal':e.days<=21?'warn':'mute'}">${e.days===0?'今天':e.days+' 天'}</span><div class="grow"><b>${esc(stu(e.t.student_id).name)}</b> · ${esc(e.t.school)} <span class="tag ${TIER_CLS[e.t.tier]}">${e.t.tier}</span><br><span class="small">${e.label} ${fmtMD(e.date)}</span></div><button class="btn sm" data-act="student-tab" data-v="${e.t.student_id}|target">查看</button></div>`).join('')}</div>` : '<div class="empty">60 天内没有出愿日程</div>'}</section>
   ${all.length ? `<div class="tw"><table class="rt"><thead><tr><th>学生</th><th>级别</th><th>大学 / 专业</th><th>入试方式</th><th>下一个日期</th><th>出愿截止</th><th>状态</th><th>资料</th></tr></thead><tbody>
     ${all.map(t => { const nx = nextEventOf(t); return `<tr class="click" data-act="student-tab" data-v="${t.student_id}|target"><td><b>${esc(stu(t.student_id).name)}</b></td><td><span class="tag ${TIER_CLS[t.tier]}">${t.tier} ${t.seq}</span></td><td>${esc(t.school)}</td><td class="small">${esc(t.exam_way||'')}</td>
-      <td class="small">${nx?`${nx.label} <span class="num">${fmtYMD(nx.date)}</span> <span class="tag ${nx.days<=14?'seal':'mute'}">${nx.days} 天</span>`:'—'}</td><td class="num">${t.apply_end||'—'}</td><td>${esc(t.status||'')}</td><td class="small">${esc(t.doc_status||'')}</td></tr>`; }).join('')}
-  </tbody></table></div>` : '<div class="card empty">还没有大学目标</div>'}`;
+      <td class="small">${nx?`${nx.label} <span class="num">${fmtYMD(nx.date)}</span> <span class="tag ${nx.days<=14?'seal':'mute'}">${nx.days} 天</span>`:'—'}</td><td class="num">${t.apply_end||'—'}</td><td>${esc(t.status||'')} ${tgResTag(t)}</td><td class="small">${esc(t.doc_status||'')}</td></tr>`; }).join('')}
+  </tbody></table></div>` : '<div class="card empty">还没有志望校</div>'}`;
 }
 function pgReviews(){
   const ym = S.rvMonth || (S.rvMonth = TODAY.slice(0,7));
@@ -182,7 +188,7 @@ function pgFollowups(){
   return `<div class="ph"><h2>跟进记录</h2><select id="fu-stu"><option value="">选择学生…</option>${DB.students.map(s=>`<option value="${s.id}">${esc(s.code||'')} ${esc(s.name)}</option>`).join('')}</select><button class="btn pri" data-act="fu-new-pick">＋ 记一条跟进</button></div>${scopeNote()}
   <div class="hint">听写、阶段测试、模考、作业检查、面谈、家长沟通、学习计划调整。只有教务能看到。</div>
   <section class="card"><h3>待跟进（按下次日期）</h3>${due.length ? `<div class="list">${due.map(f=>`<div class="li small"><span class="tag ${f.next_date<TODAY?'seal':dBetween(TODAY,f.next_date)<=7?'warn':'mute'}">${f.next_date<TODAY?'已过 '+dBetween(f.next_date,TODAY)+' 天':dBetween(TODAY,f.next_date)+' 天后'}</span><div class="grow"><b>${esc(stu(f.student_id).name)}</b> · ${esc(f.next_action||f.task||'')}</div><button class="btn sm" data-act="fu-edit" data-v="${f.id}">更新</button></div>`).join('')}</div>` : '<div class="empty">没有待跟进的事</div>'}</section>
-  <section class="card"><h3>最近的记录</h3>${recent.length ? `<div class="list">${recent.map(f=>`<div class="li small"><b style="min-width:52px">${esc(stu(f.student_id).name)}</b><div class="grow">${fuCard(f,true).replace(/^<div class="li small">/,'<div>').replace(/<\/div>$/,'')}</div></div>`).join('')}</div>` : '<div class="empty">还没有跟进记录</div>'}</section>`;
+  <section class="card"><h3>最近的记录</h3>${recent.length ? `<div class="list">${recent.map(f=>`<div class="li small"><b style="min-width:52px">${esc(stu(f.student_id).name)}</b><div class="grow">${fuCard(f,true).replace(/^<div class="li small">/,'<div>')}</div></div>`).join('')}</div>` : '<div class="empty">还没有跟进记录</div>'}</section>`;
 }
 
 /* ═════════════ 教务端：编辑弹窗 ═════════════ */
@@ -213,7 +219,7 @@ function tgExamInfo(){
 function targetForm(sid, tid, pre){
   const base = tid ? (DB.targets||[]).find(x=>x.id===tid) : {tier:'目标', seq: targetsOf(sid).filter(x=>x.tier==='目标').length+1, status:'未开始', doc_status:'待梳理'};
   const t = pre ? {...base, ...pre} : base;
-  openModal(`${mHead(tid?'编辑大学目标':'添加大学目标')}
+  openModal(`${mHead(tid?'修改志望校':'添加志望校')}
   <div class="row" style="justify-content:space-between"><span class="muted xs">${t.program_id?'<span class="tag ok">来自院校库</span> 日期和要求可以再改':'可以从院校库一键带入日期和要求'}</span><button class="btn sm" data-act="tg-pick" data-v="${sid}|${tid||''}">从院校库选</button></div>
   <input type="hidden" id="tg-pid" value="${t.program_id||''}"><input type="hidden" id="tg-rid" value="${t.round_id||''}"><input type="hidden" id="tg-ver" value="${esc(t.updated_at||'')}">
   <div class="fields">${sel_('tg-tier','级别',OPT.tier,t.tier,'选择…')}${fld('tg-seq','序号',t.seq,'inputmode="numeric"')}${fld('tg-school','大学 / 专业 *',t.school,'placeholder="例：早稻田大学／社会科学部"')}</div>
@@ -224,7 +230,8 @@ function targetForm(sid, tid, pre){
     <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${EXAM_KEYS.map(([k]) => { const l = DATE_KEYS.find(x => x[0]===k)[1], inf = exInfoOf(t,k);
       return `<div class="fields"><label class="field"><span>${l} · 时间</span><input type="text" id="tgx-t-${k}" maxlength="40" value="${esc(inf.time||'')}" placeholder="例：9:30–11:30"></label><label class="field" style="flex:2"><span>${l} · 备注</span><input type="text" id="tgx-n-${k}" maxlength="300" value="${esc(inf.note||'')}" placeholder="例：要带漫画原稿"></label></div>`; }).join('')}
     <div class="muted xs">只有填了日期的那一场才会保存时间和备注。课表上点红色「考」也能改。</div></div></details>
-  <div class="fields">${sel_('tg-status','出愿状态',OPT.applyStatus,t.status)}${sel_('tg-doc','资料状态',OPT.docStatus,t.doc_status)}${fld('tg-next','下一步',t.next_step,'placeholder="例：整理志望理由书"')}</div>
+  <div class="fields">${sel_('tg-status','出愿状态',OPT.applyStatus,t.status)}${sel_('tg-result','出愿结果',OPT.applyResult,t.result,'还没出')}${sel_('tg-doc','资料状态',OPT.docStatus,t.doc_status)}${fld('tg-next','下一步',t.next_step,'placeholder="例：整理志望理由书"')}</div>
+  <div class="muted xs">出愿结果选了合格、落榜或放弃，状态会自动变成「已完成」，这所学校以后的考试不再提醒（合格的还会提醒办手续）。学生和家长那边，落榜、放弃只显示「已结束」。</div>
   <div class="row"><button class="btn pri" data-act="tg-save" data-v="${sid}|${tid||''}">保存</button>${tid?`<span id="tg-del-row"><button class="btn danger sm" data-act="tg-del-ask" data-v="${tid}">删除这所</button></span>`:''}</div>`, true);
 }
 // 只给 AI 看的材料：面谈原始纪要（第 38 步）、任课老师说的（第 39 步）
@@ -264,18 +271,43 @@ function rvFbBox(sid, ym){
   const by = new Map(); fs.forEach(f => { const c = cOfF(f); if (!c) return; if (!by.has(c.id)) by.set(c.id, {c, fs: []}); by.get(c.id).fs.push(f); });
   const clip = (x, n) => { x = String(x || '').trim(); return esc(x.slice(0, n)) + (x.length > n ? '…' : ''); };
   const one = (f, c) => { const l = L(f.lesson_id);
-    return `<div class="rv-fb" style="--hc:${hue(c.subject)}"><b>${+l.date.slice(5, 7)}/${+l.date.slice(8)} 周${WD[pd(l.date).getDay()]}</b>${f.status === 'pending' ? ' <span class="tag warn">还没审批</span>' : ''}${(f.tags || []).slice(0, 3).map(t => ` <span class="tag ${TAGS_WARN.includes(t) ? 'warn' : 'ok'}">${esc(t)}</span>`).join('')}
+    return `<div class="rv-fb" style="--hc:${hue(c.subject)}"><b>${+l.date.slice(5, 7)}/${+l.date.slice(8)} 周${WD[pd(l.date).getDay()]}</b>${f.status === 'pending' ? ' <span class="tag warn">还没审批</span>' : ''}${(f.tags || []).slice(0, 3).map(t => ` <span class="tag ${tagWarn(t) ? 'warn' : 'ok'}">${esc(t)}</span>`).join('')}
       <p title="${esc(f.content || '')}">${clip(f.content, 80)}</p><p class="m" title="${esc(f.perf || '')}">表现：${clip(f.perf, 80)}</p>
       <p class="m">作业：${hasHw(f) ? `${clip(f.hw, 40)} · ${f.hw_fb ? '已批改' : f.hw_sub ? '已交' : '<b class="no">没交</b>'}` : '没留'}</p></div>`; };
   const body = [...by.values()].map(({c, fs}) => `<div class="rv-fbh">${subjTag(c.subject)}<span>${esc(tea(c.teacher_id).name)}老师 · ${fs.length} 节</span></div>${fs.map(f => one(f, c)).join('')}`).join('');
   return `<details class="rv-fbs" ${fs.length ? 'open' : ''}><summary><b>这个月各科老师写的课后反馈</b> <span class="muted xs">${fs.length} 条 · 写的时候、核对 AI 草稿的时候对照着看；这一栏不会发给家长</span></summary>
     <div class="rv-fbl">${body || '<div class="muted small">这个月老师还没写过反馈</div>'}</div></details>`;
 }
+/* 两位教务先后改同一份（2026-12-13，数据库第 84 步）：保存时带上打开时看到的「最后改动时间」，别人中途存过就不收。
+   这时窗口不关：自己没动过的栏换成最新的，两边都改了的把对方写的列在那一栏下面，看过再点一次保存 */
+const RV_F = [['rv-content','content'],['rv-teacher','teacher_eval'],['rv-talk','talk'],['rv-concl','conclusion'],['rv-next','next_focus'],['rv-note','note'],['rv-status','status']];
+const rvVer = r => r && r.updated_by ? r.updated_at : '';
+function rvMark(sid, ym){   // 记下打开时每一栏的样子
+  const r = reviewOf(sid, ym) || {}, x = rawRow(sid, ym);
+  [...RV_F.map(([id, k]) => [id, r[k]]), ['rv-raw', x.text], ['rv-traw', x.teacher]].forEach(([id, v]) => { const el = document.getElementById(id); if (el) { el.dataset.base = String(v ?? ''); el.dataset.shown = el.value; } });
+}
+async function rvMerge(sid, ym, why){
+  const mark = document.getElementById('rv-ver'); document.body.classList.add('busy');   // 读最新的这一会儿不让再点
+  try { await load(); } finally { document.body.classList.remove('busy'); }
+  if (document.getElementById('rv-ver') !== mark) return;   // 这时候窗口已经关掉、或者换成了别的月份：不往里填
+  const r = reviewOf(sid, ym) || {}, x = rawRow(sid, ym), gone = /被删掉了/.test(why || ''); let both = 0;
+  (gone ? [] : [...RV_F.map(([id, k]) => [id, r[k]]), ['rv-raw', x.text], ['rv-traw', x.teacher]]).forEach(([id, v]) => {   // 被删掉的：窗口里的一栏都不动，原始纪要也留着
+    const el = document.getElementById(id), now = String(v ?? ''); if (!el || now === el.dataset.base) return;
+    el.dataset.base = now; const old = document.getElementById(id + '-theirs'); if (old) old.remove();
+    if (el.value === el.dataset.shown) { el.value = now || (id==='rv-status' ? '待跟进' : ''); el.dataset.shown = el.value; return; }
+    if (el.value.trim() === now.trim()) return;
+    both++; (el.closest('label') || el).insertAdjacentHTML('afterend', `<div class="note soft rv-theirs" id="${id}-theirs"><b>对方刚存的是：</b>${now ? esc(now) : '（空的）'}</div>`);
+  });
+  const ve = document.getElementById('rv-ver'), re = document.getElementById('rv-rawver'); if (ve) ve.value = rvVer(r); if (re) re.value = x.updated_at || '';
+  const box = document.getElementById('rv-conf'); if (box) { box.hidden = false; box.innerHTML = `<b>${gone ? '这份反馈刚刚被别人删掉了' : /只给 AI 看的材料/.test(why || '') && !r.updated_by ? '刚刚有人加了「任课老师说的」' : `${esc(r.updated_by || '另一位老师')} 刚刚存过这份反馈`}，你写的还没有存。</b>${gone ? '窗口里的内容都还在；要重新建一份，就再点一次「保存」。' : '你没动过的栏已经换成最新的。'}${both ? `两边都改了的有 ${both} 栏，对方写的列在那一栏下面，请看一下、合成一份。` : ''}${gone ? '' : '看好以后再点「保存」。'}`; box.scrollIntoView({block: 'nearest'}); }
+  toast(gone ? '这份反馈刚刚被别人删掉了，你写的还在' : '刚刚有人改过，你写的还在，请看一下再保存', true, 8000);
+}
 function reviewForm(sid, ym){
   const r = reviewOf(sid, ym) || {}, st = monthStats(sid, ym);
   const sN = lsOfS(sid).filter(l => l.date.startsWith(ym) && isDone(l) && isStaffT(course(l.course_id)?.teacher_id)).length;   // 面谈、升学指导不算上课
   const auto = DB.courses.filter(c=>c.student_id===sid).map(c=>planText(c.id, ym) ? `${c.subject}：${planText(c.id, ym)}` : '').filter(Boolean).join('；');
   openModal(`${mHead(`${esc(stu(sid).name)} · ${ymLabel(ym)} 月度家长反馈`)}
+  <input type="hidden" id="rv-ver" value="${esc(rvVer(reviewOf(sid, ym)))}"><input type="hidden" id="rv-rawver" value="${esc(rawRow(sid, ym).updated_at||'')}">
   <div class="muted small">这个月：上课 ${st.actual - sN} 次${sN?`，面谈 / 升学指导 ${sN} 次`:''}${st.leave?`，请假 ${st.leave} 次`:''}${st.fbN ? `，作业提交 ${st.hwOk}%` : ''}</div>
   <div class="note"><b>学生自我评价：</b>${r.self_eval ? esc(r.self_eval) : '<span class="muted">学生还没写（学生在自己的链接「月度」里填）</span>'}</div>
   ${rvRawBox(sid, ym)}
@@ -284,11 +316,13 @@ function reviewForm(sid, ym){
   ${ta('rv-content','本月课程内容',r.content || auto,'例：日语：N2长文、复合助词；数学：函数与数列')}
   ${ta('rv-teacher','老师评价',r.teacher_eval,'')}
   ${ta('rv-talk','本月面谈记录（家长、任课老师能看到）',r.talk,'例：学生说这个月……；我建议……；说好下个月……')}
-  ${ta('rv-concl','任务 / 跟进结论',r.conclusion,'例：完成 8 次课程与两次阶段复盘')}
+  ${ta('rv-concl','商量好的事（任务、跟进结论）',r.conclusion,'例：完成 8 次课程与两次阶段复盘')}
   ${ta('rv-next','下月重点',r.next_focus,'')}
   <div class="fields">${sel_('rv-status','状态',OPT.reviewStatus,r.status||'待跟进')}${fld('rv-note','补充说明',r.note)}</div>
   <div class="muted xs">状态选「已完成」后，家长和任课老师都能看到这份反馈（「补充说明」只有教务看得到）。</div>
+  <div class="note warn" id="rv-conf" hidden></div>
   <div class="row"><button class="btn pri" data-act="rv-save" data-v="${sid}|${ym}">保存</button></div>`, true);
+  rvMark(sid, ym);
 }
 function fuForm(sid, fid){
   const f = fid ? (DB.followups||[]).find(x=>x.id===fid) : {date:TODAY, confirm:'待确认'};
@@ -364,7 +398,7 @@ document.addEventListener('click', async e => {
     case 'tg-new': targetForm(v); break;
     case 'tg-edit': { const t=(DB.targets||[]).find(x=>x.id===v); targetForm(t.student_id, v); break; }
     case 'tg-save': { const [sid,tid]=v.split('|'); if(!val('tg-school').trim()){toast('请填写大学／专业',true);break;} if(!val('tg-tier')){toast('请选择级别',true);break;}
-      const d={student_id:sid, tier:val('tg-tier'), seq:val('tg-seq'), school:val('tg-school'), exam_way:val('tg-way'), requirement:val('tg-req'), score_req:val('tg-score'), status:val('tg-status'), doc_status:val('tg-doc'), next_step:val('tg-next'), program_id:val('tg-pid'), round_id:val('tg-rid')};
+      const d={student_id:sid, tier:val('tg-tier'), seq:val('tg-seq'), school:val('tg-school'), exam_way:val('tg-way'), requirement:val('tg-req'), score_req:val('tg-score'), status:val('tg-status'), result:val('tg-result'), doc_status:val('tg-doc'), next_step:val('tg-next'), program_id:val('tg-pid'), round_id:val('tg-rid')};
       DATE_KEYS.forEach(([kk])=>d[kk]=val('tg-'+kk)); if(tid){ d.id=tid; d.ver=val('tg-ver'); } const xi=tgExamInfo(); if(xi) d.exam_info=xi;
       await act('target_save', {d}, '已保存'); if (S.page === 'apply') { closeModal(); render(); } else studentModal(sid,'target'); break; }   // 2026-11-25：在「升学与出愿」页里改的，保存后留在这一页
     case 'tg-del-ask': document.getElementById('tg-del-row').innerHTML=`<span class="small">确定删除？</span><button class="btn danger sm" data-act="tg-del" data-v="${v}">删除</button>`; break;
@@ -372,8 +406,10 @@ document.addEventListener('click', async e => {
     case 'rv-open': { const [sid,ym]=v.split('|'); reviewForm(sid, ym); break; }
     case 'rv-pick': reviewForm(v, val('rv-ym')); break;
     case 'rv-save': { const [sid,ym]=v.split('|'); const d={content:val('rv-content'), teacher_eval:val('rv-teacher'), talk:val('rv-talk'), talk_raw:val('rv-raw'), teacher_raw:val('rv-traw'), conclusion:val('rv-concl'), next_focus:val('rv-next'), status:val('rv-status'), note:val('rv-note')};
-      if (!RVX.ok || !document.getElementById('rv-raw')) { delete d.talk_raw; delete d.teacher_raw; }   // 原始纪要没读出来：不发这两栏，数据库就不动它们
-      await act('review_save', {sid, month:ym, d}, d.status==='已完成'?'已保存，家长和任课老师现在能看到':'已保存'); if (S.page==='reviews' || S.v2peek === sid) closeModal(); else studentModal(sid, S.page==='student' ? S.stuTab : 'review'); break; }   // 2026-11-28 晚：从学生速览里打开的，保存后只关弹窗，后面那一页原样不动
+      if (document.getElementById('rv-ver')) { d.ver = val('rv-ver'); d.raw_ver = val('rv-rawver'); }
+      if (!RVX.ok || !document.getElementById('rv-raw')) { delete d.talk_raw; delete d.teacher_raw; delete d.raw_ver; }   // 原始纪要没读出来：不发这两栏，数据库就不动它们
+      try { await act('review_save', {sid, month:ym, d}, d.status==='已完成'?'已保存，家长和任课老师现在能看到':'已保存'); }
+      catch(err) { if (/你写的还没有存/.test(String(err?.message||'')) && document.getElementById('rv-ver')) { try { await rvMerge(sid, ym, String(err.message)); } catch(_) {} } throw err; } if (S.page==='reviews' || S.v2peek === sid) closeModal(); else studentModal(sid, S.page==='student' ? S.stuTab : 'review'); break; }   // 2026-11-28 晚：从学生速览里打开的，保存后只关弹窗，后面那一页原样不动
     case 'ts-open': tsForm(v); break;
     case 'ts-save': { const d=val('ts-date'), txt=val('ts-text').trim(), tid=val('ts-t');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('请填写日期',true);break;} if(!txt){toast('先写老师说了什么',true);break;}
@@ -393,8 +429,11 @@ document.addEventListener('click', async e => {
   }
   } catch(err){ /* act() 已经提示过 */ }
 });
+// 出愿结果选了合格 / 落榜 / 放弃：状态跟着变成「已完成」（候补还在等，不动）
+document.addEventListener('change', e => { if (e.target?.id==='tg-result' && ['合格','落榜','放弃'].includes(e.target.value)) { const st = document.getElementById('tg-status'); if (st) st.value = '已完成'; } });
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]'); if (!el) return;
   if (el.dataset.change==='sc-metric'){ const f = OPT.fullScore[el.value]; const fi = document.getElementById('sc-full'); if (fi && f && !fi.value) fi.value = f; }
   if (el.dataset.change==='rv-month'){ S.rvMonth = el.value; render(); }
+  
 });

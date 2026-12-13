@@ -56,7 +56,7 @@ function spHome(s){
   const todo = [], my = l => course(l.course_id)?.student_id === id;
   const rq = DB.requests.filter(q => q.status === 'pending' && L(q.lesson_id) && my(L(q.lesson_id))).length;
   if (rq && isTop()) todo.push(['warn', `有 ${rq} 个改期 / 请假申请等处理`, 'data-act="page" data-v="requests"']);   // 2026-11-26：这两样只有教务·管理能处理，普通教务点过去是空的，就不提醒了
-  const fp = DB.feedbacks.filter(f => f.status === 'pending' && cOfF(f)?.student_id === id).length;
+  const fp = DB.feedbacks.filter(f => fbWait(f) && cOfF(f)?.student_id === id).length;
   if (fp && isTop()) todo.push(['warn', `有 ${fp} 条老师反馈等审批`, 'data-act="page" data-v="feedback"']);
   const pe = lsOfS(id).filter(isPend).length;
   const v2on = document.body.classList.contains('v2');   // 2026-11-25：新版里这两项要去「课表」「作业」才看得到（以前跳到上课记录卡片，那里只有写好的反馈）
@@ -84,11 +84,11 @@ function spHome(s){
     : '<div class="sh-empty">还没有排接下来的课</div>';
   // 这个月
   const pn = active.filter(c => planText(c.id, ym)).length;
-  const monthBox = `<div class="sp-stats"><div><b class="num">${st.actual}</b><small>已上课</small></div><div><b class="num">${st.leave}</b><small>请假</small></div><div><b class="num">${st.fbN ? st.hwOk + '%' : '—'}</b><small>作业交了</small></div></div>
-    <div class="list small"><div class="li"><span class="grow">月计划</span><span class="tag ${active.length && pn === active.length ? 'ok' : 'warn'}">${pn}/${active.length} 门写了</span>${go('month', '去写 ›')}</div>
+  const monthBox = `<div class="sp-stats"><div><b class="num">${st.actual}</b><small>已上课</small></div><div><b class="num">${st.leave}</b><small>请假</small></div><div><b class="num">${st.fbN ? st.hwOk + '%' : '—'}</b><small>作业提交率</small></div></div>
+    <div class="list small"><div class="li"><span class="grow">月计划</span><span class="tag ${active.length && pn === active.length ? 'ok' : 'warn'}">已写 ${pn}/${active.length} 门</span>${go('month', '去写 ›')}</div>
     <div class="li"><span class="grow">给家长的月度反馈</span><span class="tag ${rv?.status === '已完成' ? 'ok' : rv ? 'warn' : 'mute'}">${esc(rv?.status || '还没写')}</span>${isAdmin() ? `<button class="btn sm" data-act="rv-open" data-v="${id}|${ym}">${rv ? '修改' : '写'} ›</button>` : ''}</div></div>`;
   // 课程
-  const courseBox = `<div class="list">${cs.map(c => `<div class="li small"><span class="grow">${esc(tea(c.teacher_id).name)} ${subjTag(c.subject)}${c.active ? '' : ' <span class="tag mute">已停</span>'}</span>${isTop() ? `<span class="num">${rateTxt(c)}</span>` : ''}${isAdmin() ? `<button class="btn sm" data-act="course-edit" data-v="${c.id}">改</button>` : ''}</div>`).join('') || '<div class="muted small">还没有课程</div>'}</div>
+  const courseBox = `<div class="list">${cs.map(c => `<div class="li small"><span class="grow">${esc(tea(c.teacher_id).name)} ${subjTag(c.subject)}${c.active ? '' : ' <span class="tag mute">已停</span>'}</span>${isTop() ? `<span class="num">${rateTxt(rateOf(c, TODAY))}${(c.rates || []).filter(x => x.from > TODAY).map(x => `<br><span class="muted xs">${sMD(x.from)} 起 ${money(x.rate, curOf(x))}</span>`).join('')}</span>` : ''}${isAdmin() ? `<button class="btn sm" data-act="course-edit" data-v="${c.id}">改</button>` : ''}</div>`).join('') || '<div class="muted small">还没有课程</div>'}</div>
     ${isAdmin() ? `<details ${cs.length ? '' : 'open'}><summary class="small" style="cursor:pointer;color:var(--gold-text)">＋ 添加课程</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
       ${DB.teachers.length ? `<div class="fields"><label class="field"><span>老师</span><select id="cf-t">${DB.teachers.filter(t => t.active).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
       ${subjField('cf-subj', '')}${isTop() ? `<label class="field"><span>老师单价（每小时）</span><div class="row" style="flex-wrap:nowrap"><input type="number" id="cf-rate" step="10" min="0" value="0" style="flex:1;min-width:0">${curSel('cf-cur', 'CNY')}</div></label>` : ''}</div>${isTop() ? '' : '<div class="muted xs">课时单价由教务·管理设置。</div>'}
@@ -96,7 +96,7 @@ function spHome(s){
   // 最近反馈
   const fs = fbOfS(id).slice(-2).reverse();
   const fbBox = fs.length ? `<div class="list">${fs.map(f => { const l = L(f.lesson_id), c = course(l.course_id);
-    return `<div class="li small sp-fb"><div class="grow"><div><span class="muted">${fmtYMD(l.date)}</span> ${subjTag(c.subject)}${f.status === 'pending' ? ' <span class="tag warn">待审批</span>' : ''}</div>
+    return `<div class="li small sp-fb"><div class="grow"><div><span class="muted">${fmtYMD(l.date)}</span> ${subjTag(c.subject)}${f.back_at ? ' <span class="tag mute">已退回，等老师改</span>' : f.status === 'pending' ? ' <span class="tag warn">待审批</span>' : ''}</div>
       <div>${esc(tlClip(f.content, 70))}</div>${(f.hw || '').trim() ? `<div class="muted xs">作业：${esc(tlClip(f.hw, 40))} · ${f.hw_fb ? '已批改' : f.hw_sub ? '已交' : '未交'}</div>` : ''}</div></div>`; }).join('')}</div>`
     : '<div class="sh-empty">还没有反馈</div>';
   // 成绩

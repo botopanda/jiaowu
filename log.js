@@ -47,10 +47,10 @@ const LOG_COL = {
   lessons: {start_time:'开始', end_time:'结束', deduct:'请假扣课时', moved:'调课标记', makeup:'补课', done_manual:'教务确认已上', actual_hours:'实际时长',
             actual_note:'时长说明', kind:'课程类型', topic:'本节内容', status:'状态'},
   feedbacks: {content:'上课内容', perf:'课堂表现', hw:'作业', tags:'标签', last_hw:'上次作业', status:'审批', confirm:'学生确认', hw_sub:'交了作业',
-              hw_note:'交作业时写的', hw_fb:'老师批改', approved_by:'审批人', approved_at:'审批时间'},
+              hw_note:'交作业时写的', hw_fb:'老师批改', approved_by:'审批人', approved_at:'审批时间', back_by:'谁退回的', back_note:'退回给老师的原因'},
   requests: {reason:'原因', wish:'希望', reply:'回复', handled_by:'处理人'},
   lesson_changes: {kind:'申请', d:'申请内容', old:'原来的课', reply:'回复', by_name:'申请人', handled_by:'处理人', handled_at:'处理时间', result:'结果'},
-  courses: {rate:'课时单价', cur:'币种', active:'在上'},
+  courses: {rate:'课时单价', cur:'币种', active:'在上', rates:'单价从哪天起'},
   teachers: {name:'姓名', edu:'学历', exp:'经历', good:'擅长', active:'在职', cv:'履历', cat:'分类', staff:'教务老师'},
   students: {track:'方向', grad:'类别', staff:'负责教务', memo:'教务备注', code:'编号', birth:'生日', grade:'年级', gender:'性别', direction:'升学方向', school:'当前学校',
              target_ym:'目标入学', lv_jp:'日语', lv_en:'英语', lv_math:'数学', lv_bun:'文综', lv_ri:'理综', lv_sat:'SAT / ACT', lv_ap:'A-Level / AP / IB', lv_note:'水平备注',
@@ -66,7 +66,7 @@ const LOG_COL = {
   scores: {metric:'项目', score:'分数', full_score:'满分'},
   targets: {tier:'档次', requirement:'入试要求', score_req:'分数要求', doc_status:'资料状态', exam_way:'入试方式', apply_start:'出愿开始', apply_end:'出愿截止',
             docs_due:'资料截止', written_date:'笔试', interview_date:'面试', result_date:'放榜', procedure_due:'手续截止', status:'出愿状态', next_step:'下一步',
-            first_result:'一次结果', exam_info:'考试时间备注'},
+            first_result:'一次结果', exam_info:'考试时间备注', result:'出愿结果'},
   followups: {type:'方式', subject:'主题', task:'跟进事项', result:'结果', student_fb:'学生反馈', judgment:'判断', next_action:'下一步', next_date:'下次日期', confirm:'确认'},
   check_items: {stage:'阶段', name:'关卡', plan:'计划', level:'等级', passed_on:'通过日期'},
   check_templates: {name:'名称', items:'关卡', created_by_name:'建的人'},
@@ -81,20 +81,20 @@ const LOG_COL = {
   settings: {value:'内容'},
 };
 const LOG_ENUM = {
-  'lessons.status': {scheduled:'正常', leave:'请假'}, 'lessons.moved': {true:'已调课', false:'无'},
+  'lessons.status': {scheduled:'正常', leave:'请假', cancelled:'取消'}, 'lessons.moved': {true:'已调课', false:'无'},
   'feedbacks.status': {pending:'待审批', approved:'已通过'},
   'requests.status': {pending:'待处理', accepted:'已同意', rejected:'没同意'},
   'lesson_changes.status': {pending:'等批准', approved:'已批准', rejected:'没批准', withdrawn:'撤回 / 关掉'}, 'lesson_changes.kind': {add:'排课', move:'调课', delete:'删课'},
   'students.grad': {true:'大学院', false:'学部'}, 'students.active': {true:'在读', false:'停课 / 结束'},
   'people.role': {admin:'教务', teacher:'老师', student:'学生', parent:'家长'}, 'people.level': {top:'管理', normal:'普通'},
-  'teacher_files.kind': {cv:'简历', cvp:'照片', cvw:'代表作品'}, 'files.purpose': {hw:'学生交的作业', note:'老师的笔记', ck:'点检作品', cv:'履历'},
+  'teacher_files.kind': {cv:'简历', cvp:'照片', cvw:'代表作品'}, 'files.purpose': {hw:'学生交的作业', note:'老师的笔记', ck:'点检作品', cv:'履历', grade:'批改文件', hwref:'作业图片', hwold:'以前那一稿的'},
   'student_msgs.from_role': {student:'学生', parent:'家长'},
   cur: {CNY:'人民币', JPY:'日元'}, tz: {CN:'北京', JP:'日本'}, book: {K:'Project K', mine:'Panda', both:'两边都教'},
 };
 // 不显示的栏目（内部编号、文件地址这些）
 // 「审批时间」「核对时间」这些和每条上面的时间重复，也不显示（「审批人」「核对」那一项还在）
 const LOG_HIDE = new Set(['id', 'skey', 'path', 'mime', 'ref', 'by_person', 'by_teacher', 'round_id', 'program_id', 'created_by', 'checklist_id', 'view_book', 'owner',
-  'approved_at', 'reviewed_at', 'settled_at', 'handled_at', 'self_at', 'read_at', 'snap', 'uploaded_by_id',
+  'approved_at', 'back_at', 'reviewed_at', 'settled_at', 'handled_at', 'self_at', 'read_at', 'snap', 'uploaded_by_id',
   'ui_ver', 'ui_theme', 'ui_seen_at']);   // 2026-11-25：删掉一条链接时，这个人选的版本、配色不用列出来
 // 新增 / 删除时「看内容」里不再重复的（上面那句话已经写了是哪个学生、哪节课）
 const LOG_CTXCOL = new Set(['student_id', 'teacher_id', 'course_id', 'lesson_id', 'key']);
@@ -124,7 +124,8 @@ function logVal(t, c, v, full){
   if (c === 'scope' && Array.isArray(v)) { const kv = typeof isOwner === 'function' && isOwner() && S.book === 'K';   // 2026-11-28：K 视图里「负责范围」不列已经转进 Panda 的学生（潘、金那边数据库本来就不给）
     const ids = kv ? v.filter(id => DB.students.some(s => s.id === id)) : v; return ids.length ? esc(ids.map(logStu).join('、')) : '<span class="muted">空</span>'; }
   let s;
-  if (Array.isArray(v)) s = v.map(logFlat).filter(Boolean).join('、');
+  if (c === 'rates' && Array.isArray(v)) s = v.map((x, i) => `${i ? logD(String(x.from || '')) + ' 起 ' : '原来 '}${money(x.rate, curOf(x))}`).join(' → ');
+  else if (Array.isArray(v)) s = v.map(logFlat).filter(Boolean).join('、');
   else if (typeof v === 'object') s = Object.entries(v).map(([k, x]) => [logCol(t, k), logFlat(x)]).filter(x => x[1]).map(([k, x]) => `${k}：${x}`).join('；');
   else {
     s = String(v);

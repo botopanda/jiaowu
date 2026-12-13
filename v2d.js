@@ -309,8 +309,8 @@ function v2TdFilter(){
 /* 2026-11-25 全面检查：待处理摊开以后一页上有很多输入框（改期的新日期时间、不同意的原因、改措辞……）。
    处理其中一条会整页重画，别的卡片里写了一半的就没了。现在：重画前把「改过、还没提交」的记下来，画完放回去（那张卡片还在的话）。 */
 function v2TdDraft(){
-  return [...document.querySelectorAll('.v2-td input[id], .v2-td textarea[id], .v2-td select[id]')].filter(el => !['search', 'checkbox', 'file', 'hidden'].includes(el.type)
-    && (el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue)).map(el => ({id: el.id, v: el.value, ver: v2TdVer(el)}));
+  return [...document.querySelectorAll('.v2-td input[id], .v2-td textarea[id], .v2-td select[id]')].filter(el => !['search', 'checkbox', 'file', 'hidden'].includes(el.type) && el.id !== 'fu-stu'   // 「跟进记录」上面选学生那个框：只是选人，不算写了东西
+    && (el.tagName === 'SELECT' ? selTouched(el) : el.value !== el.defaultValue)).map(el => ({id: el.id, v: el.value, ver: v2TdVer(el)}));
 }
 // 「先修改措辞」的输入框：这条反馈当时是哪一版（保存按钮上记着）。老师中途又改了的话，旧草稿不能盖回去（Codex 复查第 3 条）
 const v2TdVer = el => el.id.startsWith('ed-') ? (el.closest('.card')?.querySelector('[data-act="save-edit"]')?.dataset.ver || '') : '';
@@ -319,7 +319,7 @@ function v2TdRestore(){
   if (S.page !== 'todo') return;
   let put = 0, stale = 0;
   keep.forEach(x => { const el = document.getElementById(x.id); if (!el || !el.closest('.v2-td')) return;
-    if (x.ver && v2TdVer(el) !== x.ver) { stale++; return; }
+    if (x.ver && v2TdVer(el) !== x.ver && !(S.tdMine && x.id.endsWith(S.tdMine))) { stale++; return; }   // tdMine：版本变了是因为自己刚删了这条的图（extras.js）
     if (el.value !== x.v) el.value = x.v; put++; });
   if (put) S.dirtyMain = true;
   if (put && typeof rqFreeAll === 'function') rqFreeAll();   // 2026-11-28：改期卡片里「有没有空」那一栏按放回来的日期时间重算
@@ -372,7 +372,7 @@ function v2PeekHtml(sid){
   const lv = lsOfS(s.id).filter(l => l.date.startsWith(ym) && l.status === 'leave' && l.date <= TODAY).length;   // 请假：到今天为止（今天请的也算），和家长首页的月报一个数
   const cs = DB.courses.filter(c => c.student_id === s.id && c.active !== false), fs = fbOfS(s.id).filter(f => L(f.lesson_id)).slice(-3).reverse();
   // 出愿：这位学生所有志望校、所有还没到的日子放在一起，取最近两个（以前每所学校只取一个，同一所学校更近的第二个日子会被漏掉）。资料状态是「已放弃」的学校不列（学生档案、出愿看板里照旧看得到）
-  const tg = (typeof targetsOf === 'function' ? targetsOf(s.id) : []).filter(t => t.doc_status !== '已放弃').flatMap(t => DATE_KEYS.filter(([k]) => t[k] && t[k] >= TODAY).map(([k, l]) => ({t, e: {date: t[k], label: l, days: dBetween(TODAY, t[k])}})))
+  const tg = (typeof targetsOf === 'function' ? targetsOf(s.id) : []).flatMap(t => tgKeys(t).filter(([k]) => t[k] && t[k] >= TODAY).map(([k, l]) => ({t, e: {date: t[k], label: l, days: dBetween(TODAY, t[k])}})))
     .sort((a, b) => a.e.date.localeCompare(b.e.date)).slice(0, 2);
   const rq = isTop() ? DB.requests.filter(q => q.status === 'pending' && L(q.lesson_id) && course(L(q.lesson_id).course_id)?.student_id === s.id).length : 0;
   const pe = lsOfS(s.id).filter(isPend).length;
@@ -381,12 +381,12 @@ function v2PeekHtml(sid){
   const notes = [rq ? `<span class="tag warn">${rq} 个改期 / 请假申请等处理</span>` : '', pe ? `<span class="tag warn">${pe} 节过了下课时间、老师还没写反馈</span>` : ''].filter(Boolean).join(' ');
   return `<div class="v2-pkdim" data-act="v2-peek-x"></div><aside class="v2-pk" role="dialog" aria-label="${esc(s.name)} 的近况">
     <div class="v2-pkh">${v2Ava(s.name, true)}<div><h2>${esc(s.name)}${isMine(s) && ownerUI() ? ' <span class="tag gold">Panda</span>' : ''}${s.active === false ? ' <span class="tag mute">停课</span>' : ''}</h2><p>${meta || '&nbsp;'}</p></div><button type="button" class="x" data-act="v2-peek-x" aria-label="收起">✕</button></div>
-    <div class="row"><button class="btn pri sm" data-act="student" data-v="${s.id}">打开完整档案 ›</button><button class="btn sm" data-act="v2-stu-add" data-v="${s.id}">给他排课</button><button class="btn sm" data-act="rv-open" data-v="${s.id}|${ym}">写${+ym.slice(5)}月家长反馈</button></div>
+    <div class="row"><button class="btn pri sm" data-act="student" data-v="${s.id}">打开完整档案 ›</button>${v2AddBtn(s)}<button class="btn sm" data-act="rv-open" data-v="${s.id}|${ym}">写${+ym.slice(5)}月家长反馈</button></div>
     <div class="v2-pkb">
     ${v2Box('下节课', (live ? row('正在上', `${esc(course(live.course_id).subject)} · ${esc(tea(course(live.course_id).teacher_id).name)}<small>${live.start}–${live.end}</small>`) : '') + (nx ? row(`${v2Day(nx.date)} ${nx.start}`, `${esc(course(nx.course_id).subject)} · ${esc(tea(course(nx.course_id).teacher_id).name)}`, v2FlagTag(nx)) : '<div class="v2-empty">还没有排接下来的课</div>'))}
     ${v2Box(`${+ym.slice(5)} 月`, `<div class="v2-nums"><div><b>${st.actual}</b><small>节已上</small></div><div class="${lv ? 'warn' : ''}"><b>${lv}</b><small>次请假</small></div><div class="${un ? 'warn' : ''}"><b>${un}</b><small>份作业没交</small></div></div>${notes ? `<div class="v2-pkn">${notes}</div>` : ''}`)}
     ${v2Box('在上的课', cs.length ? cs.map(c => row('', `${subjTag(c.subject)} ${esc(tea(c.teacher_id).name)}`)).join('') : '<div class="v2-empty">还没有课程</div>')}
-    ${v2Box('最近的老师反馈', fs.length ? fs.map(f => { const l = L(f.lesson_id), t = String(f.content || ''); return row(md(l.date), `${esc(t.slice(0, 28))}${t.length > 28 ? '…' : ''}<small>${esc(tea(cOfF(f).teacher_id).name)}${isTop() && f.status === 'pending' ? ' · 待审批' : ''}${f.confirm === '不满意' ? ' · 学生说不满意' : ''}</small>`); }).join('') : '<div class="v2-empty">还没有反馈</div>')}
+    ${v2Box('最近的老师反馈', fs.length ? fs.map(f => { const l = L(f.lesson_id), t = String(f.content || ''); return row(md(l.date), `${esc(t.slice(0, 28))}${t.length > 28 ? '…' : ''}<small>${esc(tea(cOfF(f).teacher_id).name)}${isTop() && f.status === 'pending' ? (f.back_at ? ' · 已退回，等老师改' : ' · 待审批') : ''}${f.confirm === '不满意' ? ' · 学生说不满意' : ''}</small>`); }).join('') : '<div class="v2-empty">还没有反馈</div>')}
     ${tg.length ? v2Box('出愿', tg.map(x => row('', `${esc(x.t.school)}<small>${esc(x.e.label)} · ${md(x.e.date)}</small>`, `<span class="tag ${x.e.days <= 14 ? 'seal' : 'mute'}">${x.e.days === 0 ? '今天' : x.e.days + ' 天'}</span>`)).join('')) : ''}
     </div>
     <div class="v2-pkf">按 Esc 或点外面收起 · 后面那一页原样不动</div></aside>`;

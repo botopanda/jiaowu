@@ -51,7 +51,7 @@ function resPick(p, rows){
 function resRatio(r){
   const base = r.examinees != null ? r.examinees : r.applicants, by = r.examinees != null ? '' : '（按报名）';
   if (base != null && r.passed > 0) return (base / r.passed).toFixed(1) + by;
-  if (r.passed === 0) return r.applicants === 0 ? '没有人报名' : r.examinees === 0 ? '没有人参考' : '没有人合格';
+  if (r.passed === 0) return r.applicants === 0 ? '没有人报名' : r.examinees === 0 ? '没有人到考' : '没有人合格';
   return r.ratio_pub ? String(r.ratio_pub) : '—';
 }
 const resN = v => v == null ? '—' : String(v);
@@ -64,11 +64,11 @@ function resHtml(p, rows){
   const tr = r => `<tr title="${esc(r.note || '')}"><td class="num">${r.year}${r.intake && r.intake !== '4月' ? ' ' + esc(r.intake) : ''}</td><td>${esc(r.exam_name || '')}</td>
     <td class="num">${resN(r.applicants)}</td><td class="num">${resN(r.examinees)}</td><td class="num">${resN(r.passed)}</td><td class="num">${resN(r.enrolled)}</td><td class="num">${esc(resRatio(r))}</td>
     <td class="xs">${/^https?:\/\//i.test(r.source_url || '') ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener noreferrer">原件${r.page ? ' p' + esc(r.page) : ''}</a>` : ''}</td></tr>`;
-  const head = '<thead><tr><th>年度</th><th>入试</th><th>报名</th><th>参考</th><th>合格</th><th>入学</th><th>倍率</th><th>来源</th></tr></thead>';
+  const head = '<thead><tr><th>年度</th><th>入试</th><th>报名人数</th><th>到考人数</th><th>合格人数</th><th>入学</th><th>倍率</th><th>来源</th></tr></thead>';
   return `<div class="pg-res-box"><div class="pg-gt">往年留学生入试结果 <span class="muted xs" style="font-weight:400">学校公布的数字 · ${what}</span></div>
     <div class="tw"><table class="rt pg-res-t">${head}<tbody>${show.map(tr).join('')}</tbody></table></div>
     ${more.length ? `<details class="pg-res-more"><summary class="xs">还有 ${more.length} 行 ›</summary><div class="tw"><table class="rt pg-res-t">${head}<tbody>${more.map(tr).join('')}</tbody></table></div></details>` : ''}
-    <div class="muted xs">倍率＝参考人数 ÷ 合格人数（学校没公布参考人数的，用报名人数算）。—＝学校没公布。</div></div>`;
+    <div class="muted xs">倍率＝到考人数 ÷ 合格人数（学校没公布到考人数的，用报名人数算）。—＝学校没公布。</div></div>`;
 }
 async function resFill(root){   // 把这一块里还没填的「往年入试结果」填上
   const slots = [...(root || document).querySelectorAll('.pg-res:not([data-done])')];
@@ -201,7 +201,7 @@ function resPreview(withOther){
     <div class="small">年度：${cnt(use, 'year').map(([y, n]) => `${esc(y)} 年 ${n} 行`).join('、')}${withOther ? `<br>类别：${cnt(use, 'category').map(([c, n]) => `${esc(c)} ${n} 行`).join('、')}` : ''}</div>
     ${other ? `<label class="small row" style="gap:6px"><input type="checkbox" data-change="res-other" ${withOther ? 'checked' : ''}> 表里还有一般入试等其他考法的 ${other.toLocaleString()} 行，一起导（默认只导留学生的）</label>` : ''}
     ${stop ? `<div class="note warn">${stop}</div>` : ''}
-    <div class="row"><button class="btn pri" data-act="res-import-go" ${stop ? 'disabled' : ''}>确认导入</button><button class="btn" data-act="close">算了</button></div>`, true);
+    <div class="row"><button class="btn pri" data-act="res-import-go" ${stop ? 'disabled' : ''}>确认导入</button><button class="btn" data-act="close">取消</button></div>`, true);
 }
 async function resImportGo(){
   const P = RES_PENDING; if (!P || window.__resImporting) return;

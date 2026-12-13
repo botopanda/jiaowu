@@ -9,13 +9,17 @@
 const V2_STAGES = [['prep', '准备材料'], ['applied', '已出愿'], ['exam', '等考试'], ['wait', '等放榜'], ['done', '结果']];
 // Codex 复查第三批第 7 条：只按状态认「已提交 / 已完成」，日期过了但没确认的标出来让教务追问
 function v2Stage(t){
-  if (t.status === '已完成') return 'done';
+  if (t.status === '已完成' || tgOff(t) || t.result === '合格') return 'done';   // 2026-12-13：有结果的、不去了的都在「结果」
+  if (t.result === '候补') return 'wait';
   if (t.status !== '已提交') return 'prep';
   if ([t.written_date, t.interview_date].some(d => d && d >= TODAY)) return 'exam';
   if ((t.first_result && t.first_result >= TODAY) || t.result_date) return 'wait';
   return 'applied';
 }
 function v2StageFlag(t){
+  if (tgOff(t) || t.result === '合格') return null;
+  if (t.result === '候补') return ['候补，等递补', 'warn'];
+  if (t.status === '已完成' && !t.result) return ['还没写合格还是落榜', 'warn'];
   if (t.status === '需调整') return ['需调整', 'seal'];
   if (t.status !== '已提交' && t.status !== '已完成' && t.apply_end && t.apply_end < TODAY) return ['已过出愿截止，确认交了没有', 'seal'];
   if (t.status === '已提交' && t.result_date && t.result_date < TODAY) return ['已放榜，待登记结果', 'warn'];
@@ -23,7 +27,7 @@ function v2StageFlag(t){
 }
 function v2Apply(){
   const mode = S.v2ap || 'board';
-  const seg = `<div class="seg" role="group" aria-label="看法">${[['board', '全体看板'], ['stu', '按学生'], ['list', '列表（原来的）']].map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" data-act="v2-ap" data-v="${k}">${t}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" role="group" aria-label="看法">${[['board', '全体看板'], ['stu', '按学生'], ['list', '列表']].map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" data-act="v2-ap" data-v="${k}">${t}</button>`).join('')}</div>`;
   if (mode === 'list') return v2Head('升学与出愿', '', seg) + v2Legacy(pgApply2().replace(/^\s*<div class="ph"><h2>[^<]*<\/h2><\/div>/, ''));
   const all = (DB.targets || []).filter(t => DB.students.some(s => s.id === t.student_id));
   // 按入学年月分（学生档案里的「目标入学」）
@@ -42,25 +46,25 @@ function v2Apply(){
       .sort((a, b) => a.d.localeCompare(b.d) || pyCmp(a.name, b.name));
     const cur = v2Pick('ap', items);
     const detail = cur ? `<div class="v2-card"><div class="v2-ph">${v2Ava(cur.name, true)}<div class="v2-pt"><h2>${esc(cur.name)}</h2><p>${esc(stu(cur.k).direction || stu(cur.k).track || '')}${stu(cur.k).target_ym ? ` · 目标 ${esc(tgtLabel(stu(cur.k).target_ym))}` : ''}</p></div>
-      <div class="v2-acts">${isAdmin() ? `<button class="btn pri sm" data-act="tg-new" data-v="${cur.k}">${v2Ic('plus')}加一所学校</button>` : ''}<button class="btn sm" data-act="student" data-v="${cur.k}">学生档案 ›</button></div></div>
+      <div class="v2-acts">${isAdmin() ? `<button class="btn pri sm" data-act="tg-new" data-v="${cur.k}">${v2Ic('plus')}添加志望校</button>` : ''}<button class="btn sm" data-act="student" data-v="${cur.k}">学生档案 ›</button></div></div>
       ${v2Legacy(targetsView(cur.k, isAdmin()))}</div>` : '';
     return v2Head('升学与出愿', '', seg) + scopeNote() + ymChips
       + v2Tri({id: 'ap', label: '学生名单', items, sel: cur && cur.k, search: '查学生、学校…', chips: [['has', '有目标学校', new Set(all.filter(inYm).map(t => t.student_id)).size], ['none', '还没有目标', noT.length]], chip: apChip,
-        count: apChip === 'none' ? '点学生，加第一所学校' : `${items.length} 个学生 · 日子近的排前面`, empty: apChip === 'none' ? '每个学生都有目标学校了' : '还没有学生加大学目标', detail});
+        count: apChip === 'none' ? '点学生，加第一所学校' : `${items.length} 个学生 · 日子近的排前面`, empty: apChip === 'none' ? '每个学生都有目标学校了' : '还没有学生加志望校', detail});
   }
   // 全体看板
   const cols = V2_STAGES.map(([k, t]) => [k, t, all.filter(x => inYm(x) && v2Stage(x) === k).sort((a, b) => ((nextEventOf(a) || {}).date || '9999').localeCompare((nextEventOf(b) || {}).date || '9999'))]);
   const card = t => { const nx = nextEventOf(t), s = stu(t.student_id);
     const fl = v2StageFlag(t);
-    return `<button type="button" class="v2-apc ${v2Stage(t) === 'done' ? 'done' : ''} ${fl ? 'flag' : ''}" data-act="v2-ap-open" data-v="${t.student_id}">${fl ? `<span class="tag ${fl[1]}">${fl[0]}</span>` : ''}<span class="v2-apw">${v2Ava(s.name)}<b>${esc(s.name)}</b><span class="tag ${TIER_CLS[t.tier] || 'mute'}">${esc(t.tier)}</span></span>
+    return `<button type="button" class="v2-apc ${v2Stage(t) === 'done' ? 'done' : ''} ${fl ? 'flag' : ''}" data-act="v2-ap-open" data-v="${t.student_id}">${fl ? `<span class="tag ${fl[1]}">${fl[0]}</span>` : ''}<span class="v2-apw">${v2Ava(s.name)}<b>${esc(s.name)}</b>${tgResTag(t) || `<span class="tag ${TIER_CLS[t.tier] || 'mute'}">${esc(t.tier)}</span>`}</span>
       <b class="v2-aps">${esc(t.school)}</b>
-      <span class="v2-apm">${nx ? `${esc(nx.label)} ${md(nx.date)} · <em class="${nx.days <= 7 ? 'late' : ''}">${nx.days === 0 ? '今天' : nx.days + ' 天后'}</em>` : t.result_date ? `合格发表 ${md(t.result_date)}` : '还没有日期'}</span>
+      <span class="v2-apm">${nx ? `${esc(nx.label)} ${md(nx.date)} · <em class="${nx.days <= 7 ? 'late' : ''}">${nx.days === 0 ? '今天' : nx.days + ' 天后'}</em>` : t.result && t.result !== '候补' ? esc(t.result === '合格' ? '合格了' : t.result) : t.doc_status === '已放弃' ? '已放弃' : t.result_date ? `合格发表 ${md(t.result_date)}` : '还没有日期'}</span>
       <span class="v2-apm">${esc(t.status || '')}${t.doc_status ? ` · 资料${esc(t.doc_status)}` : ''}</span></button>`; };
   return v2Head('升学与出愿', fmtMD(TODAY), seg) + scopeNote() + ymChips
     + (all.length ? `<div class="v2-stagebar">${cols.map(([k, t, xs]) => `<button type="button" class="v2-chip ${xs.length ? '' : 'zero'}" data-act="v2-ap-jump" data-v="${k}">${t} <b>${xs.length}</b></button>`).join('')}</div>
-      <div class="v2-board">${cols.map(([k, t, xs]) => `<section class="v2-bcol ${xs.length ? '' : 'empty'}" id="v2-st-${k}"><div class="v2-colh"><b>${t}</b><span>${xs.length}</span></div>${xs.length ? xs.map(card).join('') : '<div class="v2-empty">没有</div>'}</section>`).join('')}</div>
-      <div class="muted xs">按状态和日期分：状态还不是「已提交」的在「准备材料」（过了出愿截止会标红，问一下交了没有）；已提交、笔试面试还没到的在「等考试」；考完等一次结果 / 合格发表的在「等放榜」（放榜日过了会提醒登记结果）；状态「已完成」的在「结果」。点卡片打开这个学生，在里面改。</div>`
-      : '<div class="v2-empty big">还没有大学目标。在「按学生」或学生档案 →「出愿」里添加。</div>');
+      <div class="v2-board">${cols.map(([k, t, xs]) => `<section class="v2-bcol ${xs.length ? '' : 'empty'}" id="v2-st-${k}"><div class="v2-colh"><b>${t}</b><span>${xs.length}</span></div>${xs.length ? xs.map(card).join('') : ''}</section>`).join('')}</div>
+      <details class="v2-how"><summary>怎么分的栏</summary><div class="muted xs">状态还不是「已提交」的在「准备材料」（过了出愿截止会标红，问一下交了没有）；已提交、笔试面试还没到的在「等考试」；考完等一次结果 / 合格发表的在「等放榜」（放榜日过了会提醒登记结果）；有了结果（合格、落榜、放弃）的在「结果」。点卡片打开这个学生，在里面改。</div></details>`
+      : '<div class="v2-empty big">还没有志望校。在「按学生」或学生档案 →「出愿」里添加。</div>');
 }
 
 /* ═════════════ 通关点检（教务、老师：三列） ═════════════ */

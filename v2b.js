@@ -17,7 +17,7 @@ function v2Overview2(){
   // 要你决定：一件一件拿主意的（改期 / 请假、老师排课申请、学生说不满意）
   const decide = all.filter(x => x.g === 'req' || x.g === 'ch').map(x => ({tag: x.flag[0], cls: x.flag[1], title: `${esc(x.name)} · ${x.line}`, sub: x.g === 'req' ? '学生申请' : '老师申请，批准后才改到课表', d: x.d, go: `data-act="v2-go-todo" data-v="${esc(x.k)}"`}))
     .sort((a, b) => a.d.localeCompare(b.d));
-  const warn = bad.map(f => { const l = L(f.lesson_id), c = course(l.course_id); return {tag: '不满意', cls: 'bad', title: `${esc(stu(c.student_id).name)} 对 ${v2Wd(l.date)} ${esc(c.subject)}「不满意」`, sub: `${esc(tea(c.teacher_id).name)}的课 · 只有教务看得到这个评价（30 天内）`, go: `data-act="student" data-v="${c.student_id}"`, btn: '看学生'}; });
+  const warn = bad.map(f => { const l = L(f.lesson_id), c = course(l.course_id); return {tag: '不满意', cls: 'bad', title: `${esc(stu(c.student_id).name)} 对 ${v2Wd(l.date)} ${esc(c.subject)}的课`, sub: `${esc(tea(c.teacher_id).name)}的课 · 只有教务看得到这个评价（30 天内）`, go: `data-act="student" data-v="${c.student_id}"`, btn: '看学生'}; });
   // 可以集中办理：同一类一次办完的
   const n = g => all.filter(x => x.g === g).length, miss = needFb();
   const mu = (all.find(x => x.k === 'msg') || {}).n || 0, fu = (all.find(x => x.k === 'fu') || {}).n || 0;
@@ -29,14 +29,14 @@ function v2Overview2(){
   const evs = upcomingEvents(14);
   const row = x => `<div class="v2-ovr"><span class="v2-flag ${x.cls || ''}">${esc(x.tag)}</span><div class="tx"><b>${x.title}</b>${x.sub ? `<span>${x.sub}</span>` : ''}</div>${x.d ? `<span class="v2-due ${x.d < TODAY ? 'late' : ''}">${v2Due(x.d)}</span>` : ''}<button type="button" class="btn sm" ${x.go}>${x.btn || '去处理'}</button></div>`;
   const batchN = n('fb') + miss.length + mu + fu;   // 2026-11-26：待确认的课普通教务也能办（和待处理页、旧版总览一致）
-  const tabs = [['decide', '要你决定', decide.length], ['batch', '可以集中办理', batchN], ['today', '今天的课', today.length], ['exam', '近期考试 / 放榜', evs.length]];
+  const tabs = [['decide', '要你决定', decide.length], ['batch', '可以集中办理', batchN], ['today', '今天的课', today.filter(l => l.status !== 'cancelled').length], ['exam', '近期考试 / 放榜', evs.length]];
   let body;
   if (tab === 'batch') body = batch.length ? batch.map(row).join('') : '<div class="v2-empty">没有要集中办理的 👍</div>';
   else if (tab === 'today') body = today.length ? today.map(l => { const c = course(l.course_id), on = l.start <= now && l.end > now, fl = v2Flag(l);
       return `<button type="button" class="v2-ovr click" data-act="lesson" data-v="${l.id}"><b class="num v2-ovt">${l.start}–${l.end}</b><div class="tx"><b>${esc(stu(c.student_id).name)} · ${esc(c.subject)}</b><span>${esc(tea(c.teacher_id).name)}${l.kind ? ' · ' + esc(l.kind) : ''}</span></div>${l.status === 'leave' ? '<span class="tag seal">请假</span>' : l.status === 'cancelled' ? '<span class="tag mute">取消</span>' : on ? '<span class="tag blue">上课中</span>' : isPend(l) ? '<span class="tag warn">待确认</span>' : isDone(l) ? '<span class="tag ok">已上</span>' : ''}${fl ? `<span class="tag warn">${fl}</span>` : ''}</button>`; }).join('') : '<div class="v2-empty">今天没有课</div>';
   else if (tab === 'exam') body = evs.length ? evs.map(e => `<button type="button" class="v2-ovr click" data-act="student-tab" data-v="${e.t.student_id}|target"><span class="v2-flag ${e.days <= 7 ? 'bad' : ''}">${e.days === 0 ? '今天' : e.days + ' 天'}</span><div class="tx"><b>${esc(stu(e.t.student_id).name)} · ${esc(e.t.school)}</b><span>${e.label} · ${v2Wd(e.date)}</span></div></button>`).join('') : '<div class="v2-empty">14 天内没有考试和放榜</div>';
   // 2026-11-28：「可以集中办理」的几行直接摊在「要你决定」下面，不用再点一下页签才看得到（家长留言、待审反馈以前藏在第二个页签后面）
-  else body = (decide.length ? decide.map(row).join('') : '<div class="v2-empty">没有要你拿主意的事 👍</div>') + (warn.length ? `<div class="v2-sep">提醒 · 学生说不满意（不算在件数里）</div>${warn.map(row).join('')}` : '')
+  else body = (decide.length ? decide.map(row).join('') : `<div class="v2-empty">${batchN ? `要你拿主意的都办完了 · 下面还有 ${batchN} 件可以集中办` : '没有要你拿主意的事 👍'}</div>`) + (warn.length ? `<div class="v2-sep">提醒 · 学生说不满意（不算在件数里）</div>${warn.map(row).join('')}` : '')
     + (batch.length ? `<div class="v2-sep v2-ovb">可以集中办理 · ${batchN} 件</div>${batch.map(row).join('')}` : '');
   // 右边：现在、这周、最近的老师反馈
   const nowL = today.find(l => l.status === 'scheduled' && l.start <= now && l.end > now), nextL = v2Next(DB.lessons).find(l => l !== nowL);
@@ -46,7 +46,7 @@ function v2Overview2(){
   const nmon = addDay(mon, 7), nsun = addDay(mon, 13);
   const weekBox = v2Box(`这周 <span class="v2-sub2">${v2Range([mon, '', '', '', '', '', sun])}</span>`, `<div class="v2-nums"><div><b>${wk.filter(isDone).length}</b><small>节已上</small></div><div class="${wk.some(l => l.status === 'leave') ? 'warn' : ''}"><b>${wk.filter(l => l.status === 'leave').length}</b><small>次请假</small></div><div><b>${DB.lessons.filter(l => l.date >= nmon && l.date <= nsun && l.status === 'scheduled').length}</b><small>节下周已排</small></div></div>`);
   const fs = DB.feedbacks.filter(f => L(f.lesson_id)).slice().sort((a, b) => L(b.lesson_id).date.localeCompare(L(a.lesson_id).date)).slice(0, 4);
-  const fbBox = v2Box('最近的老师反馈', fs.length ? `<div class="v2-lines">${fs.map(f => { const l = L(f.lesson_id), c = course(l.course_id); return `<button type="button" class="v2-line" data-act="student" data-v="${c.student_id}"><b>${md(l.date)}</b><span>${esc(tea(c.teacher_id).name)} → ${esc(stu(c.student_id).name)} · ${esc(String(f.content || '').slice(0, 22))}${String(f.content || '').length > 22 ? '…' : ''}${f.status === 'pending' ? ' <span class="tag warn">待审批</span>' : ''}</span></button>`; }).join('')}</div>` : '<div class="v2-empty">还没有反馈</div>', isTop() ? '<button class="btn sm" data-act="page" data-v="log">改动记录 ›</button>' : '');
+  const fbBox = v2Box('最近的老师反馈', fs.length ? `<div class="v2-lines">${fs.map(f => { const l = L(f.lesson_id), c = course(l.course_id); return `<button type="button" class="v2-line" data-act="student" data-v="${c.student_id}"><b>${md(l.date)}</b><span>${esc(tea(c.teacher_id).name)} → ${esc(stu(c.student_id).name)} · ${esc(String(f.content || '').slice(0, 22))}${String(f.content || '').length > 22 ? '…' : ''}${f.back_at ? ' <span class="tag mute">已退回</span>' : f.status === 'pending' ? ' <span class="tag warn">待审批</span>' : ''}</span></button>`; }).join('')}</div>` : '<div class="v2-empty">还没有反馈</div>', isTop() ? '<button class="btn sm" data-act="page" data-v="log">改动记录 ›</button>' : '');
   const empty = !DB.students.length && isTop() ? `<div class="note">系统是空的，按这个顺序开始：① <b>老师档案</b>里添加老师 → ② <b>学生档案</b>里添加学生和课程 → ③ <b>课表与排课</b>里排课 → ④ <b>链接与备份</b>里复制每个人的专属链接发给他们。</div>` : '';
   return v2Head('总览', `${fmtMD(TODAY)} ${now}`, ownerUI() && !PEEK ? '<button type="button" class="btn sm" data-act="v2-stats">新版使用情况</button>' : '') + scopeNote() + empty + (typeof ownerClashBlock === 'function' ? ownerClashBlock() : '')
     + `<div class="v2-home"><div class="v2-hmain"><div class="v2-book"><div class="v2-tabs" role="tablist">${tabs.map(([k, t, c]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="v2-ov" data-v="${k}" style="--hc:var(--gold)">${t} <b class="v2-tabn">${c}</b></button>`).join('')}</div>
@@ -62,27 +62,30 @@ function v2RecCards(s, mode){   // mode：'student' / 'parent' / 'admin'
   const un = all.filter(f => !f.confirm);
   const chips = [['all', '全部', all.length], ...(stu_ && un.length ? [['un', '等你确认', un.length]] : []), ...(subs.length > 1 ? subs.map(x => [x, x]) : [])];
   const chip = chips.some(x => x[0] === S.v2chip[id]) ? S.v2chip[id] : 'all';
-  const list = all.filter(f => chip === 'all' || (chip === 'un' ? !f.confirm : cOfF(f)?.subject === chip)).slice(0, 60);
+  const list = all.filter(f => chip === 'all' || (chip === 'un' ? !f.confirm : cOfF(f)?.subject === chip)), showN = S.recN || 60;   // 先列 60 节，再早的点「看更早的」（student.js 的 recMore）
   const card = f => { const l = L(f.lesson_id), c = course(l.course_id), open = (S.v2recOpen || '') === f.id;
     const tag = mode === 'parent' ? '' : !f.confirm ? (stu_ ? '<span class="tag blue">等你确认</span>' : '<span class="tag mute">学生没确认</span>')
       : mode === 'admin' ? `<span class="tag ${f.confirm === '不满意' ? 'seal' : 'ok'}">学生：${esc(f.confirm)}</span>` : `<span class="tag ${f.confirm === '不满意' ? 'seal' : 'ok'}">上了 · ${esc(f.confirm)}</span>`;
-    const st = mode === 'admin' ? `<span class="tag ${f.status === 'approved' ? 'ok' : 'warn'}">${f.status === 'approved' ? '家长可见' : '待审批'}</span>` : '';
+    const st = mode === 'admin' ? `<span class="tag ${f.status === 'approved' ? 'ok' : 'warn'}">${f.status === 'approved' ? '家长可见' : f.back_at ? '已退回，等老师改' : '待审批'}</span>` : '';
+    // 2026-12-13：教务在这里也能审批、撤回、退回（以前只有「最近处理过的」15 条能撤回，补录的旧课找不到）
+    const acts = mode === 'admin' && isTop() && typeof msgRO === 'function' && !msgRO() ? `<div class="row v2-recacts">${f.status === 'approved' ? `<button class="btn sm" data-act="unapprove" data-v="${f.id}">撤回审批</button><span class="muted xs">撤回后家长暂时看不到，可以改完再批</span>`
+      : `${f.back_at ? `<button class="btn sm" data-act="fb-unback" data-v="${f.id}" data-ver="${esc(f.ver || '')}">不用改了，收回</button>` : `<button class="btn pri sm" data-act="approve" data-v="${f.id}" data-ver="${esc(f.ver || '')}">审批通过</button><button class="btn sm" data-act="fb-back" data-v="${f.id}" data-ver="${esc(f.ver || '')}">退回给老师改</button>`}<button class="btn sm" data-act="page" data-v="feedback">去改措辞 ›</button>`}</div>` : '';
     // 一节一行：日期 | 老师的话（两行以内）＋科目·老师＋标签 | 小图 | 看详情；点开以后这一行加一圈边框，下面放课堂表现、作业和全部文件
     const fs = [...filesOf(f.id, 'note'), ...filesOf(f.id, 'hwref')], ims = fs.filter(isImg), more = fs.length - Math.min(3, ims.length);
     const mini = fs.length ? `<span class="v2-recth" aria-hidden="true">${ims.slice(0, 3).map(x => `<img src="${fileUrl(x)}" alt="" loading="lazy">`).join('')}${more > 0 ? `<i>+${more}</i>` : ''}</span>` : '<span class="v2-recth"></span>';
-    const [dmd, dwd] = v2Wd(l.date).split(' ');
+    const dmd = sMD0(l.date), dwd = '周' + WD[pd(l.date).getDay()];
     return `<article class="v2-rec ${open ? 'open' : ''} ${!f.confirm && stu_ ? 'hot' : ''}" style="--hc:${hue(c.subject)}">
       <div class="v2-recrow"><button type="button" class="v2-recd" data-act="v2-rec-open" data-v="${open ? '' : f.id}"><b>${esc(dmd)}</b><span>${esc(dwd || '')}</span></button>
         <button type="button" class="v2-rectt" data-act="v2-rec-open" data-v="${open ? '' : f.id}"><span class="v2-say1">${esc(f.content || '（老师没写这节课的内容）')}</span><small>${esc(c.subject)} · ${esc(tName(c.teacher_id))}</small></button>
         <span class="v2-rect">${st}${tag}</span>${mini}
         <button type="button" class="v2-link" data-act="v2-rec-open" data-v="${open ? '' : f.id}">${open ? '收起' : '看详情 ›'}</button></div>
-      ${open ? `<div class="v2-recmore"><div class="fb">${tagRow(f)}<div class="sec"><b>课堂表现</b><p>${esc(f.perf || '—')}</p></div><div class="sec"><b>课后作业</b><p>${esc(f.hw || '—')}</p></div></div>
-        ${fileList(f.id, 'note', '上课笔记')}${fileList(f.id, 'hwref', '作业图片')}</div>` : ''}
+      ${open ? `<div class="v2-recmore"><div class="fb">${mode === 'admin' && f.status === 'pending' ? fbBackNote(f) : ''}${tagRow(f)}<div class="sec"><b>课堂表现</b><p>${esc(f.perf || '—')}</p></div><div class="sec"><b>课后作业</b><p>${esc(f.hw || '—')}</p></div></div>
+        ${fileList(f.id, 'note', '上课笔记')}${fileList(f.id, 'hwref', '作业图片')}${acts}</div>` : ''}
       ${stu_ && !f.confirm ? `<div class="v2-rate"><span class="muted xs">这节课上得怎么样？（只给教务看）</span><button class="btn sm" data-act="confirm" data-v="${f.id}|满意">满意</button><button class="btn sm" data-act="confirm" data-v="${f.id}|不满意">不满意</button></div>` : ''}</article>`; };
   let last = '', out = '';
-  list.forEach(f => { const m = L(f.lesson_id).date.slice(0, 7); if (m !== last){ out += `<div class="v2-recm">${ymLabel(m)}</div>`; last = m; } out += card(f); });
+  list.slice(0, showN).forEach(f => { const m = L(f.lesson_id).date.slice(0, 7); if (m !== last){ out += `<div class="v2-recm">${ymLabel(m)}</div>`; last = m; } out += card(f); });
   return `${chips.length > 1 ? `<div class="v2-chips">${chips.map(([k, t, n]) => `<button type="button" class="v2-chip ${chip === k ? 'on' : ''}" data-act="v2-chip" data-v="${id}|${esc(k)}">${esc(t)}${n != null ? ` <b>${n}</b>` : ''}</button>`).join('')}</div>` : ''}
-    ${list.length ? `<div class="v2-recs">${out}</div>` : `<div class="v2-empty big">${all.length ? '这一类没有' : mode === 'parent' ? '还没有审核发布的反馈' : '还没有上课记录'}</div>`}`;
+    ${list.length ? `<div class="v2-recs">${out}</div>${recMore(list.length)}` : `<div class="v2-empty big">${all.length ? '这一类没有' : mode === 'parent' ? '还没有审核发布的反馈' : '还没有上课记录'}</div>`}`;
 }
 function v2Records(s){
   const P = PRO();
@@ -91,6 +94,9 @@ function v2Records(s){
 
 /* ═════════════ 学生档案右边：分页 ═════════════ */
 const V2_STABS = [['home', '总览'], ['cal', '课表'], ['hw', '作业'], ['rec', '上课记录'], ['month', '计划与月报'], ['target', '出愿'], ['data', '档案']];
+// 「给他排课」：停课的学生不在排课的名单里，点开也选不到他——换成「恢复在读」（2026-12-13）
+const v2AddBtn = s => s.active !== false ? `<button class="btn sm" data-act="v2-stu-add" data-v="${s.id}">${v2Ic('plus')}给他排课</button>`
+  : isTop() ? `<button class="btn sm" data-act="student-form" data-v="${s.id}" title="停课的学生要先改回「在读」才能排课">恢复在读</button>` : '<span class="muted xs">停课中，恢复在读后才能排课</span>';
 function v2StuDetail(){
   const s = DB.students.find(x => x.id === S.stuId); if (!s) return '';
   const id = s.id, ym = TODAY.slice(0, 7);
@@ -100,13 +106,13 @@ function v2StuDetail(){
   if (OLD[S.stuTab]){ const [t, sub] = OLD[S.stuTab]; S.stuTab = t; if (sub) S.v2ssub = sub; }
   const tab = V2_STABS.some(x => x[0] === S.stuTab) ? S.stuTab : 'home';
   const ps = personOf('student', 'student_id', id), pp = personOf('parent', 'student_id', id);
-  const tg = (DB.targets || []).filter(t => t.student_id === id).slice(0, 2).map(t => t.school);
+  const tg = (DB.targets || []).filter(t => t.student_id === id && !tgOff(t)).slice(0, 2).map(t => t.school);
   const meta = [s.code, s.direction || s.track, s.grad ? '大学院' : '', s.target_ym ? `目标 ${tgtLabel(s.target_ym)}` : '', tg.length ? `志望：${tg.join('、')}` : '', s.loc, s.staff ? `负责教务 ${s.staff}` : ''].filter(Boolean).map(esc).join(' · ');
   const more = [typeof tsBtn === 'function' ? tsBtn(id) : '', isTop() ? `<button class="btn sm" data-act="student-form" data-v="${id}">编辑基本资料</button>` : '',
     typeof mrBtn === 'function' ? mrBtn(id) : '', typeof wkBtn === 'function' ? wkBtn(id) : '', typeof sxBtn === 'function' ? sxBtn(id) : '',
     ps ? `<button class="btn sm" data-act="copy-link" data-v="${ps.key}">复制学生链接</button>` : '', pp ? `<button class="btn sm" data-act="copy-link" data-v="${pp.key}">复制家长链接</button>` : ''].filter(Boolean).join('');
   const head = `<div class="v2-ph">${v2Ava(s.name, true)}<div class="v2-pt"><h2>${esc(s.name)}${isMine(s) && ownerUI() ? ' <span class="tag gold">Panda</span>' : ''}${s.active === false ? ' <span class="tag mute">停课</span>' : ''}</h2><p>${meta || '&nbsp;'}</p></div>
-    <div class="v2-acts">${isAdmin() ? `<button class="btn sm" data-act="v2-stu-add" data-v="${id}">${v2Ic('plus')}给他排课</button><button class="btn pri sm" data-act="rv-open" data-v="${id}|${ym}">写${+ym.slice(5)}月家长反馈</button>` : ''}
+    <div class="v2-acts">${isAdmin() ? `${v2AddBtn(s)}<button class="btn pri sm" data-act="rv-open" data-v="${id}|${ym}">写${+ym.slice(5)}月家长反馈</button>` : ''}
       ${more ? `<details class="sp-more"><summary class="btn sm">更多 ▾</summary><div class="sp-pop">${more}</div></details>` : ''}</div></div>`;
   const tabs = `<nav class="v2-stabs" aria-label="学生档案">${V2_STABS.map(([k, t]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-act="stu-tab" data-v="${id}|${k}">${t}</button>`).join('')}</nav>`;
   const seg = (list, cur) => `<div class="seg" role="group">${list.map(([k, t]) => `<button class="${cur === k ? 'on' : ''}" data-act="v2-ssub" data-v="${k}">${t}</button>`).join('')}</div>`;
@@ -114,10 +120,13 @@ function v2StuDetail(){
   if (tab === 'home') body = spHome(s);
   else if (tab === 'cal'){
     const ended = l => l.date < TODAY || (l.date === TODAY && l.end <= nowBJ());
-    const up = lsOfS(id).filter(l => !ended(l)).slice(0, 20), past = lsOfS(id).filter(ended).slice(-8).reverse();
+    const upAll = lsOfS(id).filter(l => !ended(l)), up = S.v2upAll === id ? upAll : upAll.slice(0, 20), past = lsOfS(id).filter(ended).slice(-8).reverse();
     const line = l => { const c = course(l.course_id), fl = v2Flag(l); return `<button type="button" class="v2-line" data-act="lesson" data-v="${l.id}"><b>${v2Day(l.date)} ${l.start}–${l.end}</b><span>${subjTag(c.subject)} · ${esc(tea(c.teacher_id).name)}${l.kind ? ' · ' + esc(l.kind) : ''}${l.status === 'leave' ? ' <span class="tag seal">请假</span>' : l.status === 'cancelled' ? ' <span class="tag mute">取消</span>' : ''}${isPend(l) ? ' <span class="tag warn">待确认</span>' : ''}${fl ? ` <span class="tag warn">${fl}</span>` : ''}${l.moved ? ' <span class="tag mute">调过课</span>' : ''}</span></button>`; };
-    body = `<div class="row"><button class="btn sm" data-act="stu-cal" data-v="${id}">在「老师 × 一周」里只看他 ›</button>${isAdmin() ? `<button class="btn sm" data-act="v2-stu-add" data-v="${id}">${v2Ic('plus')}给他排课</button>` : ''}</div>
-      <div class="v2-grid">${v2Box(`接下来的课 <span class="v2-sub2">${up.length} 节</span>`, up.length ? `<div class="v2-lines">${up.map(line).join('')}</div>` : '<div class="v2-empty">还没有排接下来的课</div>')}
+    // 2026-12-13：要上几节、请假几节分开数，按全部的数（以前请假的也算进去、最多只写 20）
+    const nUp = upAll.filter(l => l.status === 'scheduled').length, nLv = upAll.filter(l => l.status === 'leave').length, nCx = upAll.filter(l => l.status === 'cancelled').length;
+    const still = s.active === false ? laterLs(c => c.student_id === id).length : 0;
+    body = `${still ? `<div class="v2-strip warn"><span>${esc(s.name)} 已经停课，课表上还有 ${still} 节后面的课</span><button type="button" class="v2-link" data-act="stop-cancel" data-v="${id}">都取消 ›</button></div>` : ''}<div class="row"><button class="btn sm" data-act="stu-cal" data-v="${id}">在「老师 × 一周」里只看他 ›</button>${isAdmin() ? v2AddBtn(s) : ''}</div>
+      <div class="v2-grid">${v2Box(`接下来的课 <span class="v2-sub2">${[`要上 ${nUp} 节`, nLv ? `请假 ${nLv} 节` : '', nCx ? `取消 ${nCx} 节` : ''].filter(Boolean).join(' · ')}</span>`, up.length ? `<div class="v2-lines">${up.map(line).join('')}</div>${upAll.length > up.length ? `<button type="button" class="v2-rowb" data-act="v2-up-all" data-v="${id}">还有 ${upAll.length - up.length} 节<span>看全部 ›</span></button>` : ''}` : '<div class="v2-empty">还没有排接下来的课</div>')}
       ${v2Box('最近的课 <span class="v2-sub2">含请假、取消</span>', past.length ? `<div class="v2-lines">${past.map(line).join('')}</div>` : '<div class="v2-empty">还没有上过课</div>')}</div>`;
   }
   else if (tab === 'hw') body = v2HwCols(s, true);
@@ -136,33 +145,35 @@ function v2HwCols(s, ro){
   const item = f => { const l = L(f.lesson_id), c = course(l.course_id);
     return `<div class="v2-hw" style="--hc:${hue(c.subject)}"><div class="v2-hwm">${subjTag(c.subject)}<span class="muted xs">${esc(tName(c.teacher_id))} · ${md(l.date)} 布置</span></div>
       <div class="v2-hwt">${esc(f.hw)}</div>${fileList(f.id, 'hwref', '老师给的作业图片')}
-      ${!ro && !f.hw_sub ? `<div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn pri sm" data-act="hw-done" data-v="${f.id}">我完成了</button></div>` : ''}
-      ${!ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
-      ${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}
+      ${!ro && !f.hw_sub ? `<div class="row">${uploadBtn('hw', f.id, '上传作业照片 / PDF')}<button class="btn sm" data-act="hw-done" data-v="${f.id}" data-q="${f.hw_q ?? ''}">做完了，不用传</button></div>` : ''}
+      ${!ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '继续补传')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" data-q="${f.hw_q ?? ''}" title="交错了、还没做完？老师批改前可以撤回">还没做完，撤回</button></div>` : ''}
+      ${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}${fileList(f.id, 'hwold', '以前那一稿的')}
       ${f.hw_note ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}</div>`; };
   const col = (t, cls, xs, empty, extra = '', n = xs.length) => `<section class="v2-col"><div class="v2-colh ${cls}"><b>${t}</b><span>${n}</span></div>${xs.length ? xs.map(item).join('') : extra ? '' : `<div class="v2-empty">${empty}</div>`}${extra}</section>`;
   const late = G.late.length ? `<div class="v2-sep">以前没交的 · ${G.late.length} 份${ro ? '' : '，可以补交'}</div>${G.late.map(item).join('')}` : '';
-  const waitActs = f => !ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '再传几张')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" title="点错了「我完成了」？老师批改前可以撤回">还没做完，撤回</button></div>` : '';
-  return `<div class="v2-hwpage">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${v2HwList(wait, who, 'wait', waitActs)}${v2HwList(done, who, 'done')}</div>`;
+  const waitActs = f => !ro && f.hw_sub && !f.hw_fb ? `<div class="row">${uploadBtn('hw', f.id, '继续补传')}<button class="btn sm" style="margin-left:auto" data-act="hw-undo" data-v="${f.id}" data-q="${f.hw_q ?? ''}" title="交错了、还没做完？老师批改前可以撤回">还没做完，撤回</button></div>` : '';
+  return `<div class="v2-hwpage">${col('要交', 'warn', G.now, '这次的都交了 👍', late, G.now.length + G.late.length)}${v2HwList(done, who, 'done')}${v2HwList(wait, who, 'wait', waitActs)}</div>`;
 }
 // 等批改 / 批改好了：一份一行（布置的日子 | 作业＋科目·老师＋一句话 | 交的作业小图 | 看详情），点开这一行加一圈边框，下面放全部图片、批改和能做的事（acts）
 function v2HwList(xs, who, kind, acts){
   const done = kind === 'done', head = `<div class="v2-colh ${done ? 'ok' : 'blue'}"><b>${done ? '批改好了' : '等批改'}</b><span>${xs.length}</span></div>`;
   if (!xs.length) return `<section class="v2-hwlist ${kind}">${head}<div class="v2-empty">${done ? '还没有批改好的' : '没有等批改的'}</div></section>`;
   let last = '', out = '';
+  // 批改好的越攒越多：先列 10 份，再早的点一下接着列（数字写的是全部，2026-12-13）
+  const showN = done ? (S.hwDoneN || 10) : xs.length;
   // 按布置的日子从新到旧排（月份小标题才不会来回跳）
-  xs.slice().sort((a, b) => (L(b.lesson_id).date + L(b.lesson_id).start).localeCompare(L(a.lesson_id).date + L(a.lesson_id).start)).forEach(f => { const l = L(f.lesson_id), c = course(l.course_id), open = (S.v2hwOpen || '') === f.id, m = l.date.slice(0, 7);
+  xs.slice().sort((a, b) => (L(b.lesson_id).date + L(b.lesson_id).start).localeCompare(L(a.lesson_id).date + L(a.lesson_id).start)).slice(0, showN).forEach(f => { const l = L(f.lesson_id), c = course(l.course_id), open = (S.v2hwOpen || '') === f.id, m = l.date.slice(0, 7);
     if (m !== last){ out += `<div class="v2-recm">${ymLabel(m)}</div>`; last = m; }
-    const fs = filesOf(f.id, 'hw'), ims = fs.filter(isImg), more = fs.length - Math.min(3, ims.length), [dmd, dwd] = v2Wd(l.date).split(' ');
+    const fs = filesOf(f.id, 'hw'), ims = fs.filter(isImg), more = fs.length - Math.min(3, ims.length), dmd = sMD0(l.date), dwd = '周' + WD[pd(l.date).getDay()];
     const mini = `<span class="v2-recth" aria-hidden="true">${ims.slice(0, 3).map(x => `<img src="${fileUrl(x)}" alt="" loading="lazy">`).join('')}${more > 0 ? `<i>+${more}</i>` : ''}</span>`;
     const say = done ? (f.hw_fb ? ` · 批改：${esc(f.hw_fb)}` : '') : f.hw_note ? ` · ${who}说：${esc(f.hw_note)}` : fs.length ? ` · 交了 ${fs.length} 个文件` : '';
     const tg = `data-act="v2-hw-open" data-v="${open ? '' : f.id}"`, act = open && acts ? acts(f) : '';
     out += `<article class="v2-rec v2-hwrow ${open ? 'open' : ''}" style="--hc:${hue(c.subject)}"><div class="v2-recrow"><button type="button" class="v2-recd" ${tg}><b>${esc(dmd)}</b><span>${esc(dwd || '')}</span></button>
       <button type="button" class="v2-rectt" ${tg}><span class="v2-say1">${esc(f.hw || '（没写作业内容）')}</span><small>${esc(c.subject)} · ${esc(tName(c.teacher_id))}${say}</small></button>
       <span class="v2-rect"></span>${mini}<button type="button" class="v2-link" ${tg}>${open ? '收起' : '看详情 ›'}</button></div>
-      ${open ? `<div class="v2-recmore">${fileList(f.id, 'hwref', '老师给的作业图片')}${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}
+      ${open ? `<div class="v2-recmore">${fileList(f.id, 'hwref', '老师给的作业图片')}${fileList(f.id, 'hw', `${who}交的作业`)}${fileList(f.id, 'grade', '老师的批改')}${fileList(f.id, 'hwold', '以前那一稿的')}
         ${f.hw_note && done ? `<div class="muted xs">${who}说：${esc(f.hw_note)}</div>` : ''}${f.hw_fb ? `<div class="note"><b>老师批改：</b>${esc(f.hw_fb)}</div>` : ''}${act}</div>` : ''}</article>`; });   // 等批改那一行上已经写了「说：」，点开不再重复
-  return `<section class="v2-hwlist ${kind}">${head}<div class="v2-recs">${out}</div></section>`;
+  return `<section class="v2-hwlist ${kind}">${head}<div class="v2-recs">${out}</div>${xs.length > showN ? `<button type="button" class="v2-rowb" data-act="v2-hw-more">还有 ${xs.length - showN} 份以前批改的<span>接着看 ›</span></button>` : ''}</section>`;
 }
 
 /* ═════════════ 月度家长反馈 ═════════════ */
@@ -201,7 +212,7 @@ function v2Payroll(){
   const months = [...new Set(DB.lessons.map(l => l.date.slice(0, 7)).concat([TODAY.slice(0, 7), ymShift(TODAY.slice(0, 7), -1)], (DB.pay || []).map(p => p.ym)))].sort().reverse();
   const info = t => { const ms = payLs(t.id, ym);   // 2026-11-28：另一本账已经结算过的课不算（extras.js）
     const ok = ms.filter(l => paidH(l) > 0), pend = ms.filter(isPend), later = ms.filter(l => l.status === 'scheduled' && !isDone(l) && !isPend(l));
-    const money_ = ls => ls.map(l => { const c = course(l.course_id); return [(l.status === 'scheduled' && !isDone(l) ? dur(l) : paidH(l)) * (c.rate || 0), curOf(c)]; });
+    const money_ = ls => ls.map(l => { const p = rateOf(course(l.course_id), l.date); return [(l.status === 'scheduled' && !isDone(l) ? dur(l) : paidH(l)) * (p.rate || 0), curOf(p)]; });   // 单价按那天的算（数据库第 84 步）
     const hOk = +ok.reduce((a, l) => a + paidH(l), 0).toFixed(2), hPend = +pend.reduce((a, l) => a + dur(l), 0).toFixed(2);
     const rawOk = ok.reduce((a, l) => a + paidH(l), 0), rawPend = pend.reduce((a, l) => a + dur(l), 0);   // 2026-11-25：合计用没取整的课时加（3 节 50 分钟＝2 小时 30 分，不是 2 小时 29 分）
     return {ok, pend, later, hOk, hPend, rawOk, rawPend, partsOk: money_(ok), amtOk: sumMoney(money_(ok)), amtPend: sumMoney(money_(pend)), amtAll: sumMoney(money_([...ok, ...pend])), snap: (DB.pay || []).some(p => p.teacher_id === t.id && p.ym === ym && p.snap)}; };
@@ -230,9 +241,9 @@ function v2Payroll(){
         <div><small>合计（待核对都确认以后）</small><b>${v2HM(i.rawOk + i.rawPend)}</b><span>${i.amtAll}</span></div></div>
       ${i.pend.length ? `<div class="note warn">还有 ${i.pend.length} 节没确认：${i.pend.map(l => `${md(l.date)} ${esc(stu(course(l.course_id).student_id).name)}（${hasFb(l) ? '待确认' : '老师还没写反馈'}）`).join('、')}。确认后才算进工资。上过的可以在下面每一行点「已上课」，或者 <button class="btn sm" data-act="v2-pay-done" data-v="${t.id}|${ym}">把这 ${i.pend.length} 节都标为已上课</button>（只动 ${esc(t.name)} ${+ym.slice(5)} 月这几节）</div>` : ''}
       ${payDiffBox(t.id, ym)}
-      <div class="tw"><table class="rt v2-paytbl"><thead><tr><th>日期</th><th>时间</th><th>学生</th><th>科目</th><th>时长</th><th>状态</th><th>单价</th><th>金额</th></tr></thead><tbody>
-      ${rows.map(l => { const c = course(l.course_id); return `<tr class="click ${isPend(l) ? 'pend' : ''}" data-act="lesson" data-v="${l.id}" title="点开这节课：看反馈、改时长"><td class="num">${v2Wd(l.date)}</td><td class="num">${l.start}–${l.end}</td><td>${stuN(c.student_id)}</td><td>${subjTag(c.subject)}</td><td class="num">${v2HM(hrs(l))}${hrsTag(l)}</td><td>${st(l)}${why(l) ? `<div class="muted xs">${why(l)}</div>` : ''}${isPend(l) ? ` <button class="btn sm" data-act="lstate" data-v="${l.id}|done|q">已上课</button>` : ''}</td><td class="num">${rateTxt(c)}</td><td class="num">${isPend(l) ? `<span class="muted">${money(hrs(l) * (c.rate || 0), curOf(c))}</span>` : money(hrs(l) * (c.rate || 0), curOf(c))}</td></tr>`; }).join('')}
-      </tbody><tfoot><tr><td colspan="4"><b>已确认合计</b></td><td class="num"><b>${v2HM(i.hOk)}</b></td><td></td><td></td><td class="num"><b>${i.amtOk}</b></td></tr></tfoot></table></div>
+      <div class="tw"><table class="rt v2-paytbl"><thead><tr><th>日期</th><th>时间</th><th>学生</th><th>科目</th><th>时长</th><th>状态</th><th class="r">单价</th><th class="r">金额</th></tr></thead><tbody>
+      ${rows.map(l => { const c = course(l.course_id), rp = rateOf(c, l.date); return `<tr class="click ${isPend(l) ? 'pend' : ''}" data-act="lesson" data-v="${l.id}" title="点开这节课：看反馈、改时长"><td class="num">${v2Wd(l.date)}</td><td class="num">${l.start}–${l.end}</td><td>${stuN(c.student_id)}</td><td>${subjTag(c.subject)}</td><td class="num">${v2HM(hrs(l))}${hrsTag(l)}</td><td>${st(l)}${why(l) ? `<div class="muted xs">${why(l)}</div>` : ''}${isPend(l) ? ` <button class="btn sm" data-act="lstate" data-was="${lesKey(l)}" data-v="${l.id}|done|q">已上课</button>` : ''}</td><td class="num r">${rateTxt(rp)}</td><td class="num r amt">${isPend(l) ? `<span class="muted">${money(hrs(l) * (rp.rate || 0), curOf(rp))}</span>` : money(hrs(l) * (rp.rate || 0), curOf(rp))}</td></tr>`; }).join('')}
+      </tbody><tfoot><tr><td colspan="4"><b>已确认合计</b></td><td class="num"><b>${v2HM(i.hOk)}</b></td><td></td><td></td><td class="num r amt"><b>${i.amtOk}</b></td></tr></tfoot></table></div>
       <div class="muted xs">点表里任意一行可以打开那节课，当场看反馈、改时长。${i.later.length ? `另：${md(i.later[0].date)} 起已排 ${i.later.length} 节，上完后计入。` : ''}</div>
       <div class="row" style="justify-content:flex-end">${v2PayBtns(t.id, ym, i.pend.length)}</div></div>`;
   }
@@ -268,6 +279,8 @@ document.addEventListener('click', e => {
   }
   else if (k === 'v2-rec-open'){ S.v2recOpen = v; render(); }
   else if (k === 'v2-hw-open'){ S.v2hwOpen = v; render(); }
+  else if (k === 'v2-hw-more'){ S.hwDoneN = (S.hwDoneN || 10) + 20; render(); }
+  else if (k === 'v2-up-all'){ S.v2upAll = v; render(); }
   else if (k === 'v2-ssub'){ S.v2ssub = v; render(); }
   else if (k === 'v2-stu-add'){ S.alPre = {d: TODAY, s: '18:00', e: '20:00', sid: v}; addLessonModal(); }
   else if (k === 'v2-pay-done'){   // 只把这位老师这个月待核对的标成已上课
