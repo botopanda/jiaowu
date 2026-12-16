@@ -191,7 +191,7 @@ function v2Shell(){
   const sd = ['student', 'parent'].includes(me.role) ? sSide(stu(me.student_id)) : null;
   const foot = `<div class="v2-foot">${sd ? `<div class="v2-tea">${sd.bottom}</div>` : ''}
     <div class="v2-me">${v2Ava(me.role === 'parent' ? stu(me.student_id).name : me.name)}<span class="v2-nl"><b>${esc(nm)}</b><small>${esc(label || '')}</small></span></div>
-    ${me.role === 'admin' ? `<button type="button" class="v2-link v2-nl" data-act="v2-look">外观</button>` : ''}
+    ${me.role === 'admin' ? `<button type="button" class="v2-link v2-nl" data-act="v2-look">外观</button>${sgnLink('v2-link v2-nl')}` : ''}
     ${PEEK ? '' : `<button type="button" class="v2-link v2-nl" data-act="v2-ui-old-ask">切回旧版</button>`}
     ${['student', 'parent'].includes(me.role) ? '' : `<button type="button" class="v2-link v2-nl" data-act="logout" title="让这台设备忘掉你的链接">退出</button>`}</div>`;
   const curT = (nv.groups.flatMap(g => g[1]).find(x => x[0] === nv.cur) || [])[1] || (nv.cur === 'more' ? '更多' : '');
@@ -238,7 +238,7 @@ function v2Page(){
 }
 function v2More(){
   const nv = v2Nav(), list = nv.groups.flatMap(g => g[1]).filter(([k]) => !['overview', 'calendar', 'todo', 'students'].includes(k));
-  return v2Head('更多') + `<div class="v2-entry">${list.map(([k, t]) => `<button type="button" class="v2-go" data-act="page" data-v="${k}">${navIcon(t)}<span>${t}</span>${v2Ic('go')}</button>`).join('')}</div>` + v2Look() + v2UiRow() + V2_LOGOUT;
+  return v2Head('更多') + `<div class="v2-entry">${list.map(([k, t]) => `<button type="button" class="v2-go" data-act="page" data-v="${k}">${navIcon(t)}<span>${t}</span>${v2Ic('go')}</button>`).join('')}</div>` + sgnCard() + v2Look() + v2UiRow() + V2_LOGOUT;
 }
 
 /* ═════════════ 教务 ═════════════ */

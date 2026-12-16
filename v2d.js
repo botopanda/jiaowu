@@ -35,8 +35,8 @@ function v2LinkCell(p, label){
     p.last_seen || (p.devices || []).length ? `<button class="btn sm" data-act="seen-clear" data-v="${p.id}">清除登录记录</button>` : '',
     me ? '' : `<button class="btn sm danger" data-act="link-del" data-v="${p.id}">删除</button>`].filter(Boolean).join('');
   const dev = (p.devices || []).length ? `<div class="muted xs">${p.devices.map(esc).join('、')}</div>` : '';
-  return `<div class="v2-lk ${p.active ? '' : 'off'}"><div class="v2-lkh">${label ? `<b>${esc(label)}</b>` : ''}${p.active ? '' : '<span class="tag seal">已停用</span>'}${ownerLinkTag(p)}</div>
-    <div class="v2-lkb"><button class="btn ${p.active ? 'pri' : ''} sm" data-act="copy-link" data-v="${p.key}" ${p.active ? '' : 'disabled'}>复制链接</button>
+  return `<div class="v2-lk ${p.active ? '' : 'off'}"><div class="v2-lkh">${label ? `<b>${esc(label)}</b>` : ''}${p.active ? '' : '<span class="tag seal">已停用</span>'}${ownerLinkTag(p)}</div>${sgnRow(p)}
+    <div class="v2-lkb"><button class="btn ${p.active && !(['student', 'parent'].includes(p.role) && (SIGN[p.key] || {}).login) ? 'pri' : ''} sm" data-act="copy-link" data-v="${p.key}" ${p.active ? '' : 'disabled'}>复制链接</button>
       <details class="v2-more"><summary class="btn sm">更多 ▾</summary><div class="v2-pop">${more}${dev}</div></details></div>
     <div class="xs">${v2Seen(p)}</div></div>`;
 }
@@ -48,7 +48,7 @@ function v2Links(){
   const stuRows = DB.students.slice().sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')) || pyCmp(a.name, b.name)).map(s => {
     const ps = P.filter(p => p.student_id === s.id && p.active), st = ps.filter(p => p.role === 'student'), pa = ps.filter(p => p.role === 'parent');
     if (!st.length && !pa.length) return '';
-    const q = [s.name, s.code, s.direction || s.track, ...pa.map(p => p.name), '家长'].filter(Boolean).join(' ');
+    const q = [s.name, s.code, s.direction || s.track, ...pa.map(p => p.name), ...ps.map(p => (SIGN[p.key] || {}).login), '家长'].filter(Boolean).join(' ');
     return `<div class="v2-lr" data-grp="sp" data-q="${esc(q)}"><div class="v2-lrn">${v2Ava(s.name)}<span><b>${esc(s.name)}</b><small>${esc([s.code, s.direction || s.track].filter(Boolean).join(' · '))}${s.active === false ? ' · 停课' : ''}</small></span></div>
       <div class="v2-lrc">${st.length ? st.map(p => v2LinkCell(p, '学生')).join('') : v2LinkCell(null)}</div>
       <div class="v2-lrc">${pa.length ? pa.map((p, i) => v2LinkCell(p, pa.length > 1 ? `家长 ${i + 1}` : '家长')).join('') : '<div class="v2-lk"><div class="v2-lkh"><b>家长</b></div><span class="muted xs">没有家长链接</span></div>'}</div></div>`; }).join('');
@@ -65,14 +65,15 @@ function v2Links(){
   if (tab === 'off' && !n.off) tab = S.v2lnTab = 'sp';   // 2026-11-25：恢复了最后一条停用的链接，「已停用」这一类没有了——回到第一类，不然整页是空的
   const tabs = [['sp', '学生和家长'], ['teacher', '老师'], ['admin', '教务'], ...(n.off ? [['off', '已停用']] : [])];
   const help = `<details class="v2-help"><summary>怎么用 ›</summary><div class="small">
-    <p>每个人一条专属链接，打开就能用。点「复制链接」发到对方微信。<b>链接被转发、老师离职、学生毕业</b>时，在「更多 ▾」里点「换一条新链接」或「停用」，旧链接马上失效。新增老师、学生时会自动生成链接。</p>
+    <p>学生和家长点「复制」，网址和登录名会一起复制好，发到对方微信就行；对方打开网址，输入登录名就能进。老师的登录名由老师自己设。</p>
+    <p>每个人还有一条专属链接，点开就进，不用输登录名，点「复制链接」发过去。<b>链接被转发、老师离职、学生毕业</b>时，在「更多 ▾」里点「换一条新链接」或「停用」，旧链接和旧登录名马上失效。新增老师、学生时会自动生成链接。</p>
     <p>想看学生、老师、家长那边是什么样子，在「更多 ▾」里点「打开看看」：新开一页、只能看，<b>不留登录记录</b>。直接点开别人的链接还是会记成「最近打开」，看完可以点「清除登录记录」。</p></div></details>`;
   return `<div class="v2-lsearch"><label class="v2-search big">${v2Ic('search')}<input type="search" data-v2ln placeholder="输入名字找人：学生、家长（输学生名字）、老师、教务" value="${esc(S.v2lnQ || '')}" aria-label="找人"></label>
       <span class="v2-acts"><button class="btn sm" data-act="seen-clear-all">清除全部登录记录</button><button class="btn pri sm" data-act="link-new">${v2Ic('plus')}新建链接</button></span></div>
     <div class="v2-chips v2-lntabs">${tabs.map(([k, t]) => `<button type="button" class="v2-chip ${tab === k ? 'on' : ''}" data-act="v2-lntab" data-v="${k}">${t} <b>${n[k]}</b></button>`).join('')}<span class="v2-lncount muted xs"></span></div>
     ${help}
     <div class="v2-lbox" data-tab="${tab}">
-      <section class="v2-lsec" data-grp="sp"><div class="v2-lsh"><b>学生和家长</b><span class="muted xs">一个学生一行：左边学生自己的链接，右边家长的链接</span></div>${stuRows || '<div class="v2-empty">还没有学生链接</div>'}</section>
+      <section class="v2-lsec" data-grp="sp"><div class="v2-lsh"><b>学生和家长</b><span class="muted xs">一个学生一行：左边学生，右边家长。点「复制」会把网址和登录名一起复制好</span></div>${stuRows || '<div class="v2-empty">还没有学生链接</div>'}</section>
       <section class="v2-lsec" data-grp="teacher"><div class="v2-lsh"><b>老师</b></div>${teaRows || '<div class="v2-empty">还没有老师链接</div>'}</section>
       <section class="v2-lsec" data-grp="admin"><div class="v2-lsh"><b>教务</b></div>${admRows}</section>
       ${n.off ? `<section class="v2-lsec" data-grp="off"><div class="v2-lsh"><b>已停用</b><span class="muted xs">在「更多 ▾」里点「恢复」就能再用</span></div>${offRows}</section>` : ''}
@@ -360,7 +361,7 @@ document.addEventListener('click', e => { if (!e.target.closest('[data-act]')) d
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act="link-regen"]'); if (!a || V2.ver !== 'new' || !document.body.classList.contains('v2')) return;
   const p = (DB.people || []).find(x => x.id === a.dataset.v); if (!p) return;
-  if (!confirm(`给「${p.name}」换一条新链接？\n旧链接马上打不开，要把新链接重新发给${p.id === ME().id ? '自己（这台设备会自动换成新链接）' : '他'}。`)) { e.stopImmediatePropagation(); e.preventDefault(); }
+  if (!confirm(`给「${p.name}」换一条新链接？\n旧链接和登录名马上打不开，要把新的重新发给${p.id === ME().id ? '自己（这台设备会自动换成新链接）' : '他'}。`)) { e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
 
 /* ═════════════ 学生速览（2026-11-28）═════════════

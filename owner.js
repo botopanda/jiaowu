@@ -39,9 +39,11 @@ function bookView(all){
       // Panda：自己、Panda 学生和家长、Panda 老师的完整链接
       ? (x.owner || (x.student_id && sids.has(x.student_id)) || (x.teacher_id && x.full_view && tids.has(x.teacher_id)))
       // Project K：和潘、金看到的一样——没有总管理、没有完整链接、没有 Panda 学生和 Panda 老师
-      : (!x.owner && !x.full_view && (!x.student_id || sids.has(x.student_id)) && (!x.teacher_id || tids.has(x.teacher_id)))),
+      : (!x.owner && !x.full_view && (!x.student_id || sids.has(x.student_id)) && (!x.teacher_id || tids.has(x.teacher_id)))).map(x => want || x.role !== 'teacher' ? x : kSeen(x, all)),
   };
 }
+// K 视图里老师链接的「最近打开」：和潘、金看到的同一个算法——这位老师所有链接里最近的一次（数据库 app_load）
+const kSeen = (x, all) => { const ls = (all.people || []).filter(y => y.role === 'teacher' && y.teacher_id === x.teacher_id && y.last_seen).sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen))); return ls.length ? {...x, last_seen: ls[0].last_seen, devices: ls[0].devices} : x; };
 // 和数据库 app.pay_snap_k（第 63 步）同一个规则：课还在 → 看它的学生现在是不是 Panda；课删了 → 看明细里记的学生；都没有的留着
 function kSnap(s, all){
   if (!s || !Array.isArray(s.rows)) return s;
@@ -103,7 +105,7 @@ async function ownerAfterSave(kind, id, before){
     const el = document.getElementById('sf-book'); if (!el) return;
     const want = el.value === 'mine'; if (!!before === want) return;
     await rpc('owner_set_private', {kind, xid: id, on_: want});
-    if (want) { await load(); render(); toast('已转进 Panda。这位学生和家长的链接已经换新，旧链接打不开了——请到「链接与备份 → 链接与权限」复制新链接重新发给他们', false, 8000); return 'moved'; }   // 第 59 步
+    if (want) { await load(); render(); toast('已转进 Panda。这位学生和家长的链接、登录名都换成新的了，旧的打不开——请到「链接与备份 → 链接与权限」复制新的重新发给他们', false, 8000); return 'moved'; }   // 第 59 步
   }
   await load(); render();
 }
@@ -154,7 +156,7 @@ async function ownerBookChange(tid, bk){
   const t = tea(tid);
   const fullOf = () => ((DB_ALL || DB).people || []).find(x => x.role === 'teacher' && x.teacher_id === tid && x.full_view && x.active);
   const newFull = bk !== 'K' && !fullOf();
-  if (newFull && !confirm(`${t.name} 改成${bk === 'both' ? '两边都教' : '只属于 Panda'}：系统会另外生成一条完整链接（看得到 Panda 学生），要发给老师，请他以后用新链接。${bk === 'both' ? '老师原来那条链接以后只看得到 Project K 的学生。' : '老师原来那条链接会作废，打不开了。'}确定吗？`)) { render(); toast('归属没有改'); return 'cancel'; }
+  if (newFull && !confirm(`${t.name} 改成${bk === 'both' ? '两边都教' : '只属于 Panda'}：系统会另外生成一条完整链接（看得到 Panda 学生），要发给老师，请他以后用新链接。${bk === 'both' ? '老师原来那条链接以后只看得到 Project K 的学生。' : '老师原来那条链接会作废，打不开了。'}老师设过登录名的，要用新链接重新设一个。确定吗？`)) { render(); toast('归属没有改'); return 'cancel'; }
   const msg = {K: `${t.name} 改成只属于 Project K。老师的链接以后只看得到 Project K 的学生`,
                mine: `${t.name} 改成只属于 Panda。潘老师、金老师那边看不到这位老师了`,
                both: `${t.name} 改成两边都教。潘老师、金老师那边看到的是一条只看 Project K 的链接`}[bk];

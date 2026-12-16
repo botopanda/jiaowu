@@ -350,7 +350,7 @@ function graderData(d){ const e = {}; ['teachers', 'students', 'courses', 'lesso
 function graderPage(){
   const me = ME(); document.body.classList.add('v2'); document.body.dataset.theme = 'notion'; document.title = '作品评估'; setTimeout(labelTables);
   document.getElementById('app').innerHTML = (PEEK ? `<div class="peek-bar" role="status"><span>正在用「打开看看」查看 <b>${esc(me.name)}</b> 的页面：只能看、不能改，不留登录记录。</span><button class="btn sm" data-act="peek-close">关掉这一页</button></div>` : '')
-    + `<main class="gr-page"><div class="gr-top"><span class="logo" aria-hidden="true">评</span><span class="muted small">${esc(me.name)} · 有问题请联系教务</span></div><div class="v2-legacy">${pgArt()}</div></main>`;
+    + `<main class="gr-page"><div class="gr-top"><span class="logo" aria-hidden="true">评</span><span class="muted small">${esc(me.name)} · 有问题请联系教务</span>${typeof sgnLink === 'function' ? sgnLink('btn sm') : ''}${PEEK ? '' : '<button type="button" class="btn sm" data-act="logout" title="让这台设备忘掉你">退出</button>'}</div><div class="v2-legacy">${pgArt()}</div></main>`;
 }
 // 用到的标准（通用的，或这个方向 / 专业的）在评完以后改过
 const artRubOld = u => u && u.rub_old ? '<p class="art-warn">评完以后，AI 设置里的评估标准（通用的那套，或者这个方向 / 专业的那套）改过。这份结果是按原来的标准评的，要按新标准请重新评一次。</p>' : '';

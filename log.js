@@ -75,7 +75,7 @@ const LOG_COL = {
   teacher_files: {name:'文件名'},
   teacher_notes: {author:'写的人'},
   pay_status: {reviewed_by:'核对', reviewed_at:'核对时间', settled_by:'发工资', settled_at:'发放时间'},
-  people: {name:'名字', role:'身份', level:'级别', scope:'负责学生', active:'启用', full_view:'完整链接', key:'链接'},
+  people: {name:'名字', role:'身份', level:'级别', scope:'负责学生', active:'启用', full_view:'完整链接', key:'链接', login:'登录名'},
   programs: {year:'年度', level:'层次', field:'领域', region:'地区', faculty:'学部', dept:'学科'},
   program_rounds: {name:'期', apply_start:'出愿开始', apply_end:'出愿截止', docs_due:'资料截止', first_result:'一次结果', written_date:'笔试', interview_date:'面试', result_date:'放榜', procedure_due:'手续截止'},
   settings: {value:'内容'},
@@ -146,6 +146,7 @@ function logDiff(r){
   for (const c of Object.keys(n)) {
     if (logHid(c)) continue;
     if (r.tbl === 'people' && c === 'key') { short.push('<b>换了新链接</b>（旧链接不能用了）'); continue; }
+    if (r.tbl === 'people' && c === 'login') { short.push('<b>换了登录名</b>（旧的不能用了）'); continue; }
     if (logVal(r.tbl, c, o[c], true) === logVal(r.tbl, c, n[c], true)) continue;   // 显示出来一样（比如只是去掉了空的备注）就不列
     if (logLong(o[c]) || logLong(n[c])) long.push([c, `<div class="lg-dl"><b>${esc(logCol(r.tbl, c))}</b><div>原来：${logVal(r.tbl, c, o[c], true)}</div><div>改成：${logVal(r.tbl, c, n[c], true)}</div></div>`]);
     else short.push(`${esc(logCol(r.tbl, c))} <span class="lg-o">${logVal(r.tbl, c, o[c])}</span> → <b>${logVal(r.tbl, c, n[c])}</b>`);

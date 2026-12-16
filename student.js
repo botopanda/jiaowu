@@ -182,7 +182,7 @@ function sMine(s){
   ${r.status === '已完成' && rvHas(r) ? reviewCard({...r, ym, student_id: s.id}) : ''}
   ${past.length ? `<details class="sh-more"><summary>以前的月度反馈（${past.length}）</summary>${past.map(x => reviewCard(x)).join('')}</details>` : ''}
   <h3 class="sh-sec" id="m-profile">个人档案</h3>
-  <details class="card"><summary class="muted small">${ro ? '点开看孩子的档案' : '点开看我的档案'}</summary>${profilePage(s, {hideEmpty: true})}</details>`;
+  <details class="card"><summary class="muted small">${ro ? '点开看孩子的档案' : '点开看我的档案'}</summary>${profilePage(s, {hideEmpty: true})}</details>${typeof sgnCard === 'function' ? sgnCard() : ''}`;
 }
 
 document.addEventListener('click', e => {

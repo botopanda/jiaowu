@@ -309,7 +309,7 @@ async function load(){
   if (D.me.role === 'grader') { TODAY = D.today; LOAD_ERRS = []; LOAD_STALE = 0; DB_ALL = DB = graderData(D); return; }   // 评估老师：只有「作品评估」，别的都不读（art.js）
   const errs = [];
   if (D.me.role==='admin' || D.me.role==='teacher'){ try { D.changes = await rpc('changes_load') || []; } catch(e) { errs.push('老师排课申请'); } }
-  if (D.me.role==='admin' && D.me.level==='top'){ try { SHORT = Object.fromEntries((await rpc('admin_short_links')).map(x => [x.key, x.skey])); } catch(e) { errs.push('短链接'); } }
+  if (D.me.role==='admin' && D.me.level==='top'){ try { const sl = await rpc('admin_short_links'); SHORT = Object.fromEntries(sl.map(x => [x.key, x.skey])); SIGN = Object.fromEntries(sl.map(x => [x.key, PEEK && x.key === KEY ? {...x, login: null} : x])); } catch(e) { errs.push('短链接'); } }
   const was = TODAY; TODAY = D.today; if (was && was !== TODAY) dayRoll(was);
   D.lessons.sort((a,b) => (a.date+a.start).localeCompare(b.date+b.start));
   if (!DB) DB = D;   // 第一次打开：下面几样只看 DB.me（是谁）
@@ -338,7 +338,7 @@ function keyDead(){
   render = function(){};
   DB = null; DB_ALL = null;
   try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(e) {}   // 链接失效：这台电脑上记着的院校库目录也清掉（schools.js）
-  app.innerHTML = '<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p></div>';
+  app.innerHTML = '<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p><p><button class="btn" data-act="sgn-page">用登录名打开</button></p></div>';
 }
 // 点菜单、切回这个网页时：先马上显示，再在后台取最新数据（别人刚写的反馈、刚排的课）再画一遍
 // 正在打字或开着弹窗时不重画，免得把填了一半的内容冲掉
@@ -399,7 +399,7 @@ function render(){
   const me = ME(); if (me.role === 'grader') return graderPage();
   const label = me.role==='admin' ? (me.owner ? '总管理' : me.level==='top' ? '教务 · 管理' : '教务') : {teacher:'任课老师', student:'学生', parent:'家长'}[me.role];
   setTimeout(labelTables);
-  app.innerHTML = (PEEK ? `<div class="peek-bar" role="status"><span>正在用「打开看看」查看 <b>${esc(me.name)}</b> 的页面：只能看、不能改，不留登录记录。</span><button class="btn sm" data-act="peek-close">关掉这一页</button></div>` : '') + `<header class="top"><h1><span class="logo" aria-hidden="true">教</span>学生教务管理系统</h1>${me.owner ? bookSwitch() : ''}<span class="who"><span class="who-av" aria-hidden="true">${esc(String(me.name||'').slice(0,1))}</span><span>${esc(me.name)}${me.role==='student' ? '同学' : ''}</span>${me.role==='student' || me.role==='parent' || me.owner ? '' : `<small>${label}</small>`}</span>${['student','parent'].includes(me.role) ? '' : '<button class="btn sm" data-act="logout" title="让这台设备忘掉你的链接">退出</button>'}</header>` + (isAdmin() ? adminView() : phoneView());
+  app.innerHTML = (PEEK ? `<div class="peek-bar" role="status"><span>正在用「打开看看」查看 <b>${esc(me.name)}</b> 的页面：只能看、不能改，不留登录记录。</span><button class="btn sm" data-act="peek-close">关掉这一页</button></div>` : '') + `<header class="top"><h1><span class="logo" aria-hidden="true">教</span>学生教务管理系统</h1>${me.owner ? bookSwitch() : ''}<span class="who"><span class="who-av" aria-hidden="true">${esc(String(me.name||'').slice(0,1))}</span><span>${esc(me.name)}${me.role==='student' ? '同学' : ''}</span>${me.role==='student' || me.role==='parent' || me.owner ? '' : `<small>${label}</small>`}</span>${['student','parent'].includes(me.role) ? '' : '<button class="btn sm" data-act="logout" title="让这台设备忘掉你的链接">退出</button>'}${me.role==='admin' && typeof sgnLink==='function' ? sgnLink('btn sm') : ''}</header>` + (isAdmin() ? adminView() : phoneView());
 }
 
 /* ═════════════ 教务端 ═════════════ */
@@ -866,10 +866,10 @@ function pgLinks(){
     : p.role==='grader' ? '只有「作品评估」一页：自己新建的，和教务交给 TA 的' : p.role==='student' ? '自己的课表、作业、上课记录' : `${stu(p.student_id).name} 的出勤、审批过的反馈、课表`;
   const grp = [['教务','admin'],['任课老师','teacher'],['评估老师','grader'],['学生','student'],['家长','parent']];
   return `<div class="ph"><h2>链接与权限</h2><button class="btn" data-act="seen-clear-all">清除登录记录</button><button class="btn pri" data-act="link-new">＋ 新建链接</button></div>
-  <div class="note">每个人一条专属链接，打开就能用。点「复制链接」发到对方微信。<b>链接被转发、老师离职、学生毕业</b>时，点「重新生成」或「停用」，旧链接马上失效。新增老师、学生时会自动生成链接。</div>
+  <div class="note">每个人一条专属链接，打开就能用。点「复制链接」发到对方微信。<b>链接被转发、老师离职、学生毕业</b>时，点「重新生成」或「停用」，旧链接和旧登录名马上失效。新增老师、学生时会自动生成链接。</div>
   <div class="note">想看学生、老师、家长那边是什么样子，点那一行的<b>「打开看看」</b>：新开一页、只能看，<b>不留登录记录</b>，这台电脑记住的也还是你自己的链接。<br>直接点开别人的链接还是会记成「最近打开」，看完可以点「清除」（只清这一条）或上面的「清除登录记录」（全部）。</div>
   ${grp.map(([g,r]) => { const ps = P.filter(p=>p.role===r && !ownerShadow(p)); return ps.length ? `<section><h3 style="font-size:15px;margin:6px 0">${g}</h3><div class="tw"><table class="rt"><thead><tr><th>姓名</th><th>身份</th><th>能看到</th><th>最近打开</th><th>状态</th><th></th></tr></thead><tbody>
-    ${ps.map(p => `<tr><td><b>${esc(p.name)}</b>${p.id===ME().id?' <span class="tag gold">我</span>':''}${ownerLinkTag(p)}</td><td><span class="tag ${p.level==='top'?'seal':p.role==='admin'?'gold':'mute'}">${p.role==='admin'?(p.level==='top'?'教务 · 管理':'教务 · 普通'):g}</span></td>
+    ${ps.map(p => `<tr><td><b>${esc(p.name)}</b>${p.id===ME().id?' <span class="tag gold">我</span>':''}${ownerLinkTag(p)}${typeof sgnRow==='function' ? sgnRow(p) : ''}</td><td><span class="tag ${p.level==='top'?'seal':p.role==='admin'?'gold':'mute'}">${p.role==='admin'?(p.level==='top'?'教务 · 管理':'教务 · 普通'):g}</span></td>
       <td class="small">${esc(scopeTxt(p))}${p.role==='admin'&&p.level!=='top'?` <button class="btn sm" data-act="scope-edit" data-v="${p.id}">改范围</button>`:''}</td>
       <td class="small">${seenTxt(p)}${p.last_seen || (p.devices||[]).length ? ` <button class="btn sm" data-act="seen-clear" data-v="${p.id}" title="清掉这条链接的最近打开时间和设备">清除</button>` : ''}</td>
       <td>${p.active?'<span class="tag ok">启用</span>':'<span class="tag seal">已停用</span>'}</td>
@@ -1045,7 +1045,7 @@ function tMe(t){
   <section class="card"><div class="row" style="margin-bottom:4px"><h3 style="font-size:16px;margin-right:auto">课时记录</h3><select id="tea-m" data-change="team">${months.map(v=>`<option value="${v}" ${v===S.teaMonth?'selected':''}>${ymLabel(v)}</option>`).join('')}</select></div>
   <div class="muted xs" style="margin-bottom:4px">自动记录，不用再整理清单发给教务。${ls.length?` 这个月：${payBadge(t.id, S.teaMonth)}`:''}</div>
   ${ls.length?`<div class="list">${ls.map(l=>`<div class="li small"><span class="num">${sMD(l.date)}</span><span class="num">${timeFor(l,t.tz)}</span><span class="grow">${esc(stu(course(l.course_id).student_id).name)}</span><span class="num">${+paidH(l).toFixed(2)}h</span>${l.status==='leave'?'<span class="tag seal">请假</span>':''}</div>`).join('')}</div>
-  <div class="row" style="justify-content:flex-end;margin-top:4px"><b class="num">共 ${hTxt(h)} 小时</b></div>`:'<div class="empty">这个月还没有上完的课</div>'}</section>`;
+  <div class="row" style="justify-content:flex-end;margin-top:4px"><b class="num">共 ${hTxt(h)} 小时</b></div>`:'<div class="empty">这个月还没有上完的课</div>'}</section>${typeof sgnCard==='function' ? sgnCard() : ''}`;
 }
 function mpView(sid, ym){
   const cs = DB.courses.filter(c=>c.student_id===sid && c.active);
@@ -1509,7 +1509,7 @@ document.addEventListener('click', async e => {
       await act('change_handle', {cid:v, accept:false, why}, '已回复老师'); break; }
     case 'peek-close': window.close(); setTimeout(() => toast('直接关掉这个浏览器标签就行'), 300); break;
     case 'logout': if (PEEK) { window.close(); break; }   // 「打开看看」：不动本机记住的管理链接
-      if (!confirm('退出后，这台设备要重新点专属链接才能进来。确定退出吗？')) break;
+      if (!confirm(ME().owner ? '退出后，这台设备要重新点专属链接才能进来。确定退出吗？' : '退出后，这台设备要重新输登录名，或者点专属链接，才能进来。确定退出吗？')) break;
       try { localStorage.removeItem('jw_k'); } catch(e) {}
       try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(e) {}   // 这台电脑上记着的院校库目录也清掉（schools.js）
       location.href = location.origin + location.pathname; break;
@@ -1596,6 +1596,7 @@ document.addEventListener('click', async e => {
     case 'copy-pay': { const ls=payLs(v, S.payMonth).filter(l=>paidH(l)>0); const t=tea(v);
       copyText(`${t.name} ${ymLabel(S.payMonth)}课时\n`+ls.map(l=>`${sMD(l.date)} ${timeFor(l,t.tz)} ${stu(course(l.course_id).student_id).name} ${+paidH(l).toFixed(2)}h${l.status==='leave'?'（当天请假）':''}${l.actual_hours!=null&&isDone(l)?`（排课 ${+dur(l).toFixed(2)}h${l.actual_note?'，'+l.actual_note:''}）`:''}`).join('\n')+`\n共 ${hTxt(ls.reduce((a,l)=>a+paidH(l),0))} 小时`, '已复制，发给老师核对'); break; }
     case 'link-regen': { const p=DB.people.find(x=>x.id===v); const isMe=p.id===ME().id;
+      if (!document.body.classList.contains('v2') && !confirm(`给「${p.name}」换一条新链接？\n旧链接和登录名马上打不开，要把新的重新发给${isMe ? '自己（这台设备会自动换成新链接）' : '他'}。`)) break;   // 新版在 v2d.js 里问
       const nk = await act('admin_link_update', {pid:v, d:{regen:'true'}}, `已为 ${p.name} 生成新链接，旧链接已失效`);
       if (isMe && nk){ try{localStorage.setItem('jw_k', nk);}catch(e){} location.href = linkOf(nk); } break; }
     case 'link-toggle': { const p=DB.people.find(x=>x.id===v); await act('admin_link_update', {pid:v, d:{active: p.active?'false':'true'}}, p.active?`${p.name} 的链接已停用`:`${p.name} 的链接已恢复`); break; }
@@ -1657,17 +1658,23 @@ document.addEventListener('app-ready', async function start(){
   if (PEEK){ const pe = await readPeek(); if (pe){ app.innerHTML = `<div class="center"><h2>「打开看看」打不开</h2><p class="muted">${esc(pe)}</p></div>`; return; } }
   const sr = await readShort();
   if (sr === 'net'){ app.innerHTML = `<div class="center"><h2>暂时打不开</h2><p class="muted">网络好像不太稳定，请稍后刷新再试。</p><p><button class="btn" onclick="location.reload()">刷新</button></p></div>`; return; }
-  if (!sr){ app.innerHTML = `<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p></div>`; return; }
-  if (!KEY){ app.innerHTML = `<div class="center"><h2>学生教务管理系统</h2><p class="muted">请用教务老师发给你的专属链接打开。</p></div>`; return; }
-  try { await load(); render(); if (KEY_NEW && !PEEK) { try { localStorage.setItem('jw_k', KEY_NEW); } catch(_){} } }   // 打开成功了才记住新钥匙
+  if (!sr){ app.innerHTML = `<div class="center"><h2>这个链接已失效</h2><p class="muted">链接可能已经停用或更换。请联系教务老师重新发一条链接。</p><p><button class="btn" data-act="sgn-page">用登录名打开</button></p></div>`; return; }
+  // 2026-12-17：这台设备没记住是谁 → 输登录名（login.js）。地址后面带 ?login 的一律先问（链接失效页上的按钮）
+  if (!KEY || (!PEEK && new URLSearchParams(location.search).has('login'))){ loginPage(); return; }
+  await openSite();
+});
+async function openSite(){
+  try { await load(); render(); if (KEY_NEW && !PEEK) { try { localStorage.setItem('jw_k', KEY_NEW); } catch(_){} } if (SGN.fresh) { SGN.fresh = false; try { history.replaceState(null, '', location.pathname); } catch(_){} } }   // 打开成功了才记住新钥匙；输登录名进来的，网址收拾干净
   catch(e){
     if (PEEK){ app.innerHTML = `<div class="center"><h2>「打开看看」打不开</h2><p class="muted">${esc(e.message)}</p></div>`; return; }   // 不动本机记住的管理链接
     const bad = /无效|停用/.test(e.message);
     if (bad && !KEY_NEW){ try{ localStorage.removeItem('jw_k'); }catch(_){} }   // 只清掉本机原来记住、现在已经失效的那一个
     if (bad) { try { if (typeof progCacheDrop === 'function') progCacheDrop(); } catch(_) {} }   // 链接失效：这台电脑上记着的院校库目录也清掉
-    app.innerHTML = `<div class="center"><h2>${bad?'这个链接已失效':'暂时打不开'}</h2><p class="muted">${bad?'链接可能已经停用或更换。请联系教务老师重新发一条链接。':'网络好像不太稳定，请稍后刷新再试。'}</p>${bad?'':'<p><button class="btn" onclick="location.reload()">刷新</button></p>'}</div>`;
+    app.innerHTML = `<div class="center"><h2>${bad?'这个链接已失效':'暂时打不开'}</h2><p class="muted">${bad?'链接可能已经停用或更换。请联系教务老师重新发一条链接。':`网络好像不太稳定，请稍后${SGN.fresh ? '点下面的「再试一次」' : '刷新再试'}。`}</p>${bad?'<p><button class="btn" data-act="sgn-page">用登录名打开</button></p>':`<p><button class="btn" onclick="${SGN.fresh ? "this.disabled=true;openSite()" : 'location.reload()'}">${SGN.fresh ? '再试一次' : '刷新'}</button></p>`}</div>`;
+    return;
   }
-});
+  sgnStart();   // 登录名：读自己的，老师、教务没设过的弹框问一次（login.js）
+}
 
 // 2026-11-29：交作业时写给老师的那句话——边打字边记下来（传照片、页面重画以后还在）；点「交好了」存上以后清掉
 document.addEventListener('input', e => { const t = e.target; if (t && t.classList && t.classList.contains('hw-note') && /^hw-/.test(t.id || '')) { const id = t.id.slice(3); (S.hwNote ??= {})[id] = t.value; (S.hwNoteQ ??= {})[id] = t.dataset.q ?? ''; } });
