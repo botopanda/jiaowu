@@ -59,7 +59,7 @@ const LOG_COL = {
   month_plans: {text:'月计划'},
   exam_results: {rows:'导入行数', groups:'几组（学校 × 类别 × 年度）', replaced:'换掉原来的行数'},
   art_reviews: {level:'学部 / 大学院', field:'方向', target:'目标', who:'称呼', pages:'作品页数'},
-  art_links: {name:'发给谁', max_n:'能看几张', until:'用到', used:'看了几张', active:'能用'},
+  art_links: {name:'发给谁', max_n:'能看几张', until:'用到', used:'看了几张', lib:'也能查院校库', active:'能用'},
   msg_replies: {by_name:'回复人', by_role:'身份', text:'回复内容', msg_id:'留言', by_person:'链接', seen_at:'对方看过'},
   reviews: {content:'本月内容', self_eval:'学生自评', teacher_eval:'老师评价', conclusion:'结论', next_focus:'下月重点', note:'补充说明', self_at:'自评时间', talk:'面谈记录'},
   review_raw: {text:'面谈原始纪要', teacher:'任课老师说的'},

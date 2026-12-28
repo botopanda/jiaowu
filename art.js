@@ -640,7 +640,7 @@ async function artLinkItems(id){   // 打开某个链接的记录
   if (d) ART.glItems = d; else { toast(er, true); ART.glOpen = ''; ART.glItems = null; }
 }
 // 这个链接现在是什么状态
-const artLinkState = l => !l.active ? ['已停掉', 'bad'] : l.expired ? ['过期了', ''] : l.used >= l.max_n ? ['用完了', 'mid'] : l.dead ? ['没看成的次数太多，停了', 'bad'] : !ART.gl.cfg.on ? ['没有开放', 'mid'] : ART.gl.cfg.full || l.up ? ['今天次数用完了', 'mid'] : ['能用', 'ok'];
+const artLinkState = l => !l.active ? ['已停掉', 'bad'] : l.expired ? ['过期了', ''] : l.used >= l.max_n ? [l.lib ? '看画的张数用完了' : '用完了', 'mid'] : l.dead ? ['没看成的次数太多，停了', 'bad'] : !ART.gl.cfg.on ? ['没有开放', 'mid'] : ART.gl.cfg.full || l.up ? ['今天次数用完了', 'mid'] : ['能用', 'ok'];
 const artWhole = id => { const s = (document.getElementById(id) || {}).value || ''; return /^\d{1,6}$/.test(s.trim()) ? +s : null; };   // 只收整数：0.4 不能变成 0（0 是不限）
 const artLinkOf = id => ((ART.gl && ART.gl.links) || []).find(x => x.id === id);
 // 外部链接自己的设置：用哪一家、每天合起来几次、看画标准。写到一半的留着（ART.draft.gl），重画不丢
@@ -657,14 +657,14 @@ function artLinks(){
   if (!ART.gl) { if (!ART.glErr && !ART.glp) artLinksLoad().then(() => render());
     return `<div class="empty">${ART.glErr ? `${esc(ART.glErr)}<br><button class="btn sm" data-act="art-gl-reload">再读一次</button>` : '正在读取…'}</div>`; }
   const off = PEEK ? 'disabled' : '';
-  return `<div class="row art-row"><span class="muted small">发给没有账号的人：对方点开链接就能传画，AI 当场点评。</span>
+  return `<div class="row art-row"><span class="muted small">发给没有账号的人：对方点开链接就能传画，AI 当场点评；勾了「也能查院校库」的还能查学校。</span>
       <span style="margin-left:auto" class="row"><button class="btn sm" data-act="art-gl-reload">刷新</button><button class="btn sm" data-act="art-gl-set" aria-expanded="${ART.glSet}">设置</button><button class="btn sm pri" data-act="art-gl-new" ${off}>发一个链接</button></span></div>
     ${ART.gl.cfg.on ? '' : '<p class="art-warn">现在没有开放：对方点开会看到「暂时没有开放」。请点「设置」选一家 AI（那一家在「AI 设置」里也要开着）。</p>'}
     ${ART.gl.cfg.on && ART.gl.cfg.full ? `<p class="art-warn">24 小时里所有链接合起来已经到 ${+ART.gl.cfg.cap} 次的上限，对方要过几个小时才能接着用。要放宽的话在「设置」里改。</p>` : ''}
     ${ART.glSet ? artLinkSet(off) : ''}
     ${!ART.gl.links.length ? '<div class="empty">还没有发过外部链接。</div>' : `<div class="art-gls">${ART.gl.links.map(l => { const [st, c] = artLinkState(l), on = ART.glOpen === l.id;
       return `<div class="art-gl ${on ? 'on' : ''}"><div class="art-glr">
-          <button class="art-gln" data-act="art-gl-open" data-v="${l.id}" aria-expanded="${on}"><b>${esc(l.name)}</b><span class="art-chip ${c}">${st}</span></button>
+          <button class="art-gln" data-act="art-gl-open" data-v="${l.id}" aria-expanded="${on}"><b>${esc(l.name)}</b><span class="art-chip ${c}">${st}</span>${l.lib ? '<span class="art-chip">院校库</span>' : ''}</button>
           <span class="art-glx">看了 ${l.used} / ${l.max_n} 张</span><span class="art-glx">用到 ${artDayCn(l.until)}</span>
           <span class="row art-gla"><button class="btn sm" data-act="art-gl-copy" data-v="${l.id}">复制链接</button><button class="btn sm" data-act="art-gl-edit" data-v="${l.id}" ${off}>改</button><button class="btn sm ${l.active ? 'danger' : ''}" data-act="art-gl-on" data-v="${l.id}" ${off}>${l.active ? '停掉' : '重新打开'}</button></span></div>
         ${on ? `<div class="art-glb">${!ART.glItems ? '<p class="muted small">正在读取…</p>' : ART.glItems.length ? ART.glItems.map(q => artQuickItem(q, 'guest')).join('') : `<p class="muted small">${l.people ? '打开过，还没有传画。' : '对方还没有打开过。'}</p>`}</div>` : ''}</div>`; }).join('')}</div>`}`;
@@ -675,6 +675,8 @@ function artLinkForm(l){
     <label>发给谁（自己看的，对方看不到）<input type="text" id="gl-name" maxlength="40" value="${esc(l ? l.name : '')}" placeholder="例：咨询的同学 A"></label>
     <label>一共能看几张<input type="number" id="gl-max" min="1" max="500" value="${l ? l.max_n : 10}"></label>
     <label>用到哪一天<input type="date" id="gl-until" min="${jst(0)}" max="${jst(366)}" value="${l ? l.until : jst(30)}"></label>
+    <label class="row" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" class="chk" id="gl-lib" style="width:16px;flex:none" ${l && l.lib ? 'checked' : ''}><b>也能查院校库</b></label>
+    <p class="muted xs" style="margin:-6px 0 0">勾上以后，对方在同一个链接里多一页「查院校库」：能搜学校和专业、看各轮日期、要求和官方页面。内部评估、内部备注看不到；看画的张数用完了也还能查，到期或停掉就一起打不开。</p>
     <div class="row" style="justify-content:flex-end">${l ? `<button class="btn danger" style="margin-right:auto" data-act="art-gl-del" data-v="${l.id}">删除</button>` : ''}<button class="btn" data-act="close">取消</button><button class="btn pri" data-act="art-gl-save" data-v="${l ? l.id : ''}">${l ? '保存' : '发链接'}</button></div></div>`);
 }
 
@@ -919,7 +921,7 @@ document.addEventListener('click', async e => {
     case 'art-gl-copy': { const l = artLinkOf(v); if (l) { const [st, c] = artLinkState(l); copyText(artGuestUrl(l.token), c === 'ok' ? '链接复制好了' : `链接复制好了，不过它现在是「${st}」`); } break; }
     case 'art-gl-save': if (artWhole('gl-max') === null) { toast('张数要填整数（1～500）', true); break; }
       await run(async () => { const g = id => document.getElementById(id).value.trim();
-      const t = await rpc('guest_link_save', {lid: v || null, nm: g('gl-name'), max_n: artWhole('gl-max'), until: g('gl-until'), book: artBook() || (ME().owner ? null : 'all')});   // 带上这个窗口现在停在哪个账本（总管理的认不出来就不发，不默认归到一边）
+      const t = await rpc('guest_link_save', {lid: v || null, nm: g('gl-name'), max_n: artWhole('gl-max'), until: g('gl-until'), lib: document.getElementById('gl-lib').checked, book: artBook() || (ME().owner ? null : 'all')});   // 带上这个窗口现在停在哪个账本（总管理的认不出来就不发，不默认归到一边）
       closeModal(); await artLinksLoad(); render(); if (v) toast('改好了'); else copyText(artGuestUrl(t.token), '链接发好了，已经复制，直接粘贴给对方就行'); }); break;
     case 'art-gl-on': { const l = artLinkOf(v); if (!l || (l.active && !confirm(`停掉「${l.name}」的链接吗？对方马上就打不开了，之后还能重新打开。`))) break;
       await run(async () => { await rpc('guest_link_on', {lid: v, turn_on: !l.active}); await artLinksLoad(); render(); }, l.active ? '停掉了' : '重新打开了'); break; }

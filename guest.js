@@ -3,6 +3,7 @@
    · 教务·管理在「作品评估 › 外部链接」里发链接；这里只认那个链接，不加载教务系统本体，也进不去。
    · 第一次打开：写称呼、同意 → 数据库给这台设备一个记号（记在这个浏览器里），靠它只看得到自己传的。
    · 传一张画 → AI 看 → 点评留在这一页。等的时候断网、切出去都不要紧：结果以数据库里的为准，连上以后自己显示出来。
+   · 链接勾了「也能查院校库」的（2026-12-29，数据库第 89 步）：上面多一排页签，「查院校库」那一页在 guest_lib.js，用到时才加载。
    ══════════════════════════════════════════════════════════════ */
 const SB_URL = 'https://euwsrpppykescwflgtgu.supabase.co';
 const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用的大门钥匙，本来就放在网页里
@@ -10,7 +11,7 @@ const TOK = (new URLSearchParams(location.search).get('g') || '').trim().toLower
 const KINDS = ['素描', '速写', '色彩', '构成', '板绘', '漫画 / 插画', '其他'];
 const EDGE = 1800;   // 长边最多这么多像素（和教务系统里一样）
 // wait：正在等 AI 看的是哪一张；unsure：刚才断网了，不知道看好了没有，要接着读；hold：交给 AI 的那一下断了，不知道交到没有，先确认一会儿
-const G = {d: null, err: '', net: false, busy: '', wait: '', unsure: false, hold: '', holdTo: 0, kind: '素描', ask: '', name: '', timer: 0, comp: false, late: false};
+const G = {d: null, err: '', net: false, busy: '', wait: '', unsure: false, hold: '', holdTo: 0, kind: '素描', ask: '', name: '', timer: 0, comp: false, late: false, tab: '', lib: ''};
 const app = document.getElementById('app');
 
 /* ───────── 小工具 ───────── */
@@ -40,8 +41,29 @@ async function rpc(fn, args){
   return r.j;
 }
 
+/* ───────── 查院校库：多一排页签，脚本用到时才加载 ───────── */
+const tabKey = 'kan_tab_' + TOK, onLib = () => !!(G.d && G.d.lib && G.tab === 'lib');
+function libLoad(){   // G.lib：''＝还没加载；on＝加载好了；wait＝正在加载；bad＝没加载成
+  if (G.lib) return; G.lib = 'wait';
+  const v = (((document.querySelector('script[src*="guest.js"]') || {}).src || '').split('?')[1]) || 'v=x';
+  const one = f => new Promise((res, rej) => { if (document.querySelector(`script[data-f="${f}"]`)) { res(); return; } const s = document.createElement('script'); s.src = `${f}?${v}`; s.onload = () => { s.dataset.f = f; res(); }; s.onerror = () => { s.remove(); rej(new Error(f)); }; document.body.appendChild(s); });
+  Promise.all([one('search.js'), one('school_fields.js')]).then(() => one('guest_lib.js')).then(() => { G.lib = 'on'; draw(); }, () => { G.lib = 'bad'; draw(); });
+}
+function libPage(){
+  if (G.lib === 'on') return libView();
+  if (G.lib === 'bad') return '<h1>查院校库</h1><section class="card g-card"><p class="g-note">网络不太稳定，这一页没打开。</p><p><button type="button" class="btn" data-g="lib-again">再试一次</button></p></section>';
+  libLoad(); return '<h1>查院校库</h1><p class="g-sub">正在打开…</p>';
+}
+
 /* ───────── 画面 ───────── */
 function view(){
+  if (!G.err && G.d && G.d.lib) {
+    if (!G.tab) { let t = ''; try { t = localStorage.getItem(tabKey) || ''; } catch(e) {} G.tab = t === 'art' ? 'art' : 'lib'; }
+    return `<div class="g-tabs" role="tablist" aria-label="要用哪一个">${[['lib', '查院校库'], ['art', 'AI 看画']].map(([k, l]) => `<button type="button" role="tab" class="${G.tab === k ? 'on' : ''}" aria-selected="${G.tab === k}" data-g="tab" data-v="${k}">${l}${k === 'art' && G.busy && G.tab !== 'art' ? '（正在看）' : ''}</button>`).join('')}</div>` + (G.tab === 'lib' ? libPage() : artView());
+  }
+  return artView();
+}
+function artView(){
   const head = `<h1>AI 看画</h1><p class="g-sub">传一张自己的画，看看哪里画得好、下一步怎么练。<br>目前是测试版，AI 的点评只作参考。</p>`, d = G.d;
   if (G.err) return `<div class="center"><h2>${esc(G.err)}</h2>${G.net ? '<p><button class="btn" data-g="reload">再试一次</button></p>' : ''}</div>`;
   if (!d) return '<div class="center"><h2>AI 看画</h2><p>加载中…</p></div>';
@@ -83,7 +105,7 @@ function draw(){
   if (G.comp) { G.late = true; return; }   // 正在用输入法选字：先不动，选完再画
   // 刚交的那一张看好了：直接跳到画和点评。正在写下一张想问的话，就不打断
   let jump = false; const wq = G.want && !G.busy && G.d ? find(G.want) : null;
-  if (wq && wq.status === 'ok') { if (!G.ask.trim() || G.d.stop) { G.show = G.want; jump = true; } G.want = ''; }   // 张数用完、写了也传不了的时候照样显示
+  if (wq && wq.status === 'ok') { if (!G.ask.trim() || G.d.stop) { G.show = G.want; if (onLib()) toast('画看好了，点「AI 看画」看点评', false, 7000); else jump = true; } G.want = ''; }   // 张数用完、写了也传不了的时候照样显示
   const html = `<main class="g-page">${view()}</main>`; if (html === drawn) return; drawn = html;   // 没有变化就不动，免得打断正在打的字、正在看的图
   const a = document.activeElement, id = a && a.id && app.contains(a) && a.type === 'text' ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : null;
   app.innerHTML = html; if (jump) window.scrollTo(0, 0);
@@ -180,6 +202,8 @@ app.addEventListener('click', async e => {
   const a = e.target.closest('[data-g]'); if (!a) return;
   const k = a.dataset.g, v = a.dataset.v;
   if (k === 'reload') { G.err = ''; draw(); await refresh(); }
+  else if (k === 'tab') { if (G.tab === v) return; G.tab = v; try { localStorage.setItem(tabKey, v); } catch(err) {} hush(); draw(); window.scrollTo(0, 0); }
+  else if (k === 'lib-again') { G.lib = ''; draw(); }
   else if (k === 'kind') { G.kind = v; app.querySelectorAll('[data-g="kind"]').forEach(b => { b.classList.toggle('on', b === a); b.setAttribute('aria-pressed', b === a); }); }
   else if (k === 'more') { G.show = ''; draw(); window.scrollTo(0, 0); }
   else if (k === 'big') big(v);
