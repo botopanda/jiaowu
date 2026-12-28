@@ -43,23 +43,28 @@ async function rpc(fn, args){
 
 /* ───────── 查院校库：多一排页签，脚本用到时才加载 ───────── */
 const tabKey = 'kan_tab_' + TOK, onLib = () => !!(G.d && G.d.lib && G.tab === 'lib');
-function libLoad(){   // G.lib：''＝还没加载；on＝加载好了；wait＝正在加载；bad＝没加载成
+const LIBP = {};   // 每个脚本只加载一次：等太久先说一声，它后来自己到了也接着用，不重复加载
+function libLoad(){   // G.lib：''＝还没加载；on＝加载好了；wait＝正在加载；bad＝没加载成、或者等了 20 秒还没到
   if (G.lib) return; G.lib = 'wait';
   const v = (((document.querySelector('script[src*="guest.js"]') || {}).src || '').split('?')[1]) || 'v=x';
-  const one = f => new Promise((res, rej) => { if (document.querySelector(`script[data-f="${f}"]`)) { res(); return; } const s = document.createElement('script'); s.src = `${f}?${v}`; s.onload = () => { s.dataset.f = f; res(); }; s.onerror = () => { s.remove(); rej(new Error(f)); }; document.body.appendChild(s); });
-  Promise.all([one('search.js'), one('school_fields.js')]).then(() => one('guest_lib.js')).then(() => { G.lib = 'on'; draw(); }, () => { G.lib = 'bad'; draw(); });
+  const one = f => LIBP[f] || (LIBP[f] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = `${f}?${v}`; s.onload = res; s.onerror = () => { s.remove(); delete LIBP[f]; rej(new Error(f)); }; document.body.appendChild(s); }));
+  const late = setTimeout(() => { if (G.lib === 'wait') { G.lib = 'bad'; draw(); } }, window.LIB_WAIT_TEST || 20000);
+  Promise.all([one('search.js'), one('school_fields.js')]).then(() => one('guest_lib.js')).then(() => { clearTimeout(late); G.lib = 'on'; draw(); }, () => { clearTimeout(late); G.lib = 'bad'; draw(); });
 }
+function libCss(){ if (document.getElementById('lib-css')) return; const l = document.createElement('link'); l.id = 'lib-css'; l.rel = 'stylesheet'; l.href = 'guest_lib.css?' + ((((document.querySelector('script[src*="guest.js"]') || {}).src || '').split('?')[1]) || 'v=x'); document.head.appendChild(l); document.title = 'AI 看画 · 查院校库'; }
 function libPage(){
+  if (G.d.expired) return `<h1>查院校库</h1><section class="card g-card"><p class="g-note">这个链接已经过期了，请联系发给你链接的人。</p></section>`;
   if (G.lib === 'on') return libView();
-  if (G.lib === 'bad') return '<h1>查院校库</h1><section class="card g-card"><p class="g-note">网络不太稳定，这一页没打开。</p><p><button type="button" class="btn" data-g="lib-again">再试一次</button></p></section>';
+  if (G.lib === 'bad') return '<h1>查院校库</h1><section class="card g-card"><p class="g-note">网络不太稳定，这一页没打开。再试一次还不行的话，请刷新页面。</p><p><button type="button" class="btn" data-g="lib-again">再试一次</button></p></section>';
   libLoad(); return '<h1>查院校库</h1><p class="g-sub">正在打开…</p>';
 }
 
 /* ───────── 画面 ───────── */
 function view(){
   if (!G.err && G.d && G.d.lib) {
+    libCss();
     if (!G.tab) { let t = ''; try { t = localStorage.getItem(tabKey) || ''; } catch(e) {} G.tab = t === 'art' ? 'art' : 'lib'; }
-    return `<div class="g-tabs" role="tablist" aria-label="要用哪一个">${[['lib', '查院校库'], ['art', 'AI 看画']].map(([k, l]) => `<button type="button" role="tab" class="${G.tab === k ? 'on' : ''}" aria-selected="${G.tab === k}" data-g="tab" data-v="${k}">${l}${k === 'art' && G.busy && G.tab !== 'art' ? '（正在看）' : ''}</button>`).join('')}</div>` + (G.tab === 'lib' ? libPage() : artView());
+    return `<div class="g-tabs" role="tablist" aria-label="要用哪一个">${[['lib', '查院校库'], ['art', 'AI 看画']].map(([k, l]) => `<button type="button" role="tab" class="${G.tab === k ? 'on' : ''}" aria-selected="${G.tab === k}" data-g="tab" data-v="${k}">${l}</button>`).join('')}</div>` + (G.tab === 'lib' ? libPage() : artView());
   }
   return artView();
 }
@@ -105,7 +110,7 @@ function draw(){
   if (G.comp) { G.late = true; return; }   // 正在用输入法选字：先不动，选完再画
   // 刚交的那一张看好了：直接跳到画和点评。正在写下一张想问的话，就不打断
   let jump = false; const wq = G.want && !G.busy && G.d ? find(G.want) : null;
-  if (wq && wq.status === 'ok') { if (!G.ask.trim() || G.d.stop) { G.show = G.want; if (onLib()) toast('画看好了，点「AI 看画」看点评', false, 7000); else jump = true; } G.want = ''; }   // 张数用完、写了也传不了的时候照样显示
+  if (wq && wq.status === 'ok') { const lib = onLib(); if (!G.ask.trim() || G.d.stop) { G.show = G.want; jump = !lib; } if (lib) toast('画看好了，点「AI 看画」看点评', false, 7000); G.want = ''; }   // 张数用完、写了也传不了的时候照样显示
   const html = `<main class="g-page">${view()}</main>`; if (html === drawn) return; drawn = html;   // 没有变化就不动，免得打断正在打的字、正在看的图
   const a = document.activeElement, id = a && a.id && app.contains(a) && a.type === 'text' ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : null;
   app.innerHTML = html; if (jump) window.scrollTo(0, 0);

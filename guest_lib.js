@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   外部链接里的「查院校库」这一页（ai.html）：教务发链接时勾了「也能查院校库」才有。数据库第 89 步。
+   外部链接里的「查院校库」这一页（ai.html）：教务发链接时勾了「也能查院校库」才有。数据库第 89、90 步。
    · 由 guest.js 用到时才加载；搜索词的统一写法用 search.js，栏目名用 school_fields.js（和教务系统里是同一份）
    · 筛选在数据库里做，一次给 30 个；点开某个专业才取它的公开资料。查了什么不记录
    ══════════════════════════════════════════════════════════════ */
-const LB = {menu: null, err: '', busy: false, q: '', more: false, f: {level: '', trk: '', sub: '', region: '', stype: '', visa: '', due: ''}, res: null, rows: [], ferr: '', open: '', full: {}, oerr: {}, seq: 0, did: false};
+const LB = {menu: null, err: '', busy: false, q: '', more: false, f: {year: '', level: '', trk: '', sub: '', region: '', stype: '', visa: '', due: ''}, res: null, rows: [], ferr: '', open: '', full: {}, at: {}, oerr: {}, seq: 0, did: false};
 const LB_TRK = ['艺术', '文科', '理科'], LB_VISA = [['', '学生情况：不限'], ['has', '有留学签证（在日本）'], ['come', '没签证、能来日本考'], ['remote', '没签证、不来日本']];
 const LB_DUE = [['', '出愿时间：不限'], ['open', '现在可以出愿的'], ['live', '还没截止的'], ['d30', '30 天内截止的']];
 const LB_VTAG = {'能，不用来日本': ['没签证也能考 · 不用来日本', 'ok'], '能，要来日本考': ['没签证也能考 · 要来日本考', 'mid'], '不能，报名时要有留学签证': ['报名时要有留学签证', 'bad'],
@@ -15,8 +15,8 @@ function libWords(text){
   return String(text || '').trim().split(/[\s　,，、;；]+/).filter(Boolean).slice(0, 8).map(raw => {
     const w = fz(raw); if (!w) return null;
     const a = [...new Set([w, ...fzWord(w)])].filter(Boolean).slice(0, 12), s = FZ_ALIAS_N.filter(g => g.all.some(x => a.some(k => x.includes(k)))).map(g => g.key).slice(0, 40);
-    const who = /^(?:学)?(美术|艺术|艺考)(?:生|类|考生|类考生|的|方向|专业)$/.exec(raw) || /^学(美术|艺术)$/.exec(raw);   // 说的是学生是哪一类考生
-    const c = who ? (who[1] === '美术' ? LB_VISUAL : LB_CAT.艺术) : (Object.entries(LB_CAT).find(([k]) => fz(k) === w) || [0, []])[1];
+    const who = /^(学)?(美术|艺术|艺考)(生|类|考生|类考生|的|方向|专业)?$/.exec(w);   // 说的是学生是哪一类考生（w 已经统一过简体繁体）
+    const c = who && (who[1] || who[3]) ? (who[2] === '美术' ? LB_VISUAL : LB_CAT.艺术) : [...new Set(Object.entries(LB_CAT).filter(([k]) => a.includes(fz(k))).flatMap(([, v]) => v))];   // 一整类的词：中文、日文、英文哪种写法都一样（デザイン、design ＝ 设计）
     return {a, s, c};
   }).filter(Boolean);
 }
@@ -28,9 +28,9 @@ const lbName = p => [p.faculty, p.dept].filter(Boolean).join(' ') || '（没写�
 const lbSel = (id, label, opts, v) => `<select id="${id}" data-lb="f" aria-label="${esc(label)}">${opts.map(o => { const [k, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
 const lbTag = (t, c) => `<span class="art-chip ${c || ''}">${esc(t)}</span>`;
 function lbNext(p){   // 眼下该看哪一轮：正在出愿的（截止最近的）→ 还没开始的（最早开始的）→ 都截止了
-  const rs = p.rounds.filter(r => r.ok), live = rs.filter(r => !r.over), t = LB.menu.today;
+  const rs = p.rounds.filter(r => r.ok), live = rs.filter(r => r.st ? r.st === 'live' : !r.over), t = LB.menu.today;
   if (!p.rounds.length) return lbTag('入试日期还没录');
-  if (!live.length) return lbTag('各轮都截止了');
+  if (!live.length) return rs.some(r => r.st === 'unk') ? lbTag('日期还没录全') : lbTag('各轮都截止了');
   const on = live.filter(r => r.s && r.s <= t).sort((a, b) => (a.e || '9').localeCompare(b.e || '9'))[0];
   if (on) return on.e ? lbTag(`${on.name ? on.name + ' ' : ''}出愿中 · ${lbD(on.e)} 截止（还有 ${lbDays(on.e)} 天）`, lbDays(on.e) <= 7 ? 'bad' : 'ok') : lbTag(`${on.name ? on.name + ' ' : ''}出愿中 · 截止日没填`, 'ok');
   const n = live.sort((a, b) => (a.s || a.e || '9').localeCompare(b.s || b.e || '9'))[0];
@@ -44,7 +44,7 @@ function libView(){
   const some = LB.q.trim() || Object.values(f).some(Boolean);
   return `<h1>查院校库</h1><p class="g-sub">日本 ${m.schools} 所学校、${Number(m.n).toLocaleString('en-US')} 个专业的入试资料，整理自各校官网和募集要项。报名前请以学校最新公布的为准。</p>
     <div class="lb-q"><input type="text" id="lb-q" maxlength="80" autocomplete="off" enterkeyhint="search" value="${esc(LB.q)}" placeholder="学校、学部、专业，例：武藏野美术 / 动画" aria-label="搜学校、学部、专业"><button type="button" class="btn pri" data-lb="go">搜索</button></div>
-    <div class="lb-f">${lbSel('lb-trk', '文理艺', [['', '文理艺：全部'], ...LB_TRK], f.trk)}${sub}${lbSel('lb-level', '类别', [['', '类别：全部'], ...m.levels], f.level)}${lbSel('lb-due', '出愿时间', LB_DUE, f.due)}${lbSel('lb-visa', '学生情况', LB_VISA, f.visa)}${lbSel('lb-region', '地区', [['', '地区：全部'], ...m.regions], f.region)}${lbSel('lb-stype', '学校类型', [['', '学校类型：全部'], ...m.types], f.stype)}</div>
+    <div class="lb-f">${lbSel('lb-trk', '文理艺', [['', '文理艺：全部'], ...LB_TRK], f.trk)}${sub}${m.years.length > 1 ? lbSel('lb-year', '年度', [['', '年度：全部'], ...m.years.map(y => [String(y), y + ' 年度'])], f.year) : ''}${lbSel('lb-level', '类别', [['', '类别：全部'], ...m.levels], f.level)}${lbSel('lb-due', '出愿时间', LB_DUE, f.due)}${lbSel('lb-visa', '学生情况', LB_VISA, f.visa)}${lbSel('lb-region', '地区', [['', '地区：全部'], ...m.regions], f.region)}${lbSel('lb-stype', '学校类型', [['', '学校类型：全部'], ...m.types], f.stype)}</div>
     ${some ? '<p class="lb-clr"><button type="button" class="v2-link" data-lb="clear">清掉条件</button></p>' : ''}
     <div aria-live="polite">${libList()}</div>`;
 }
@@ -54,7 +54,7 @@ function libList(){
   if (!r) return LB.busy ? '<p class="lb-n">正在查…</p>' : `<p class="lb-n">写上学校或专业的名字再点「搜索」，也可以直接选上面的条件。</p><div class="lb-quick"><button type="button" data-lb="quick" data-v="open">现在可以出愿的 ›</button><button type="button" data-lb="quick" data-v="d30">30 天内截止的 ›</button></div>`;
   if (!r.n) return '<p class="lb-n">没有符合条件的。换个说法，或者少选一个条件再试试。查不到不等于学校没有招生，也可能是还没有录进来。</p>';
   const left = r.n - LB.rows.length;
-  return `<p class="lb-n ${LB.busy ? 'dim' : ''}">符合条件的有 <b>${r.n}</b> 个专业、${r.schools} 所学校，${r.live ? `其中 ${r.live} 个还没截止。截止近的排在前面。` : '这一年度各轮都已经截止。'}</p>
+  return `<p class="lb-n ${LB.busy ? 'dim' : ''}">符合条件的有 <b>${r.n}</b> 个专业、${r.schools} 所学校，${[r.live ? `其中 ${r.live} 个还没截止` : r.unk ? '' : '这一年度各轮都已经截止', r.unk ? `${r.live ? '' : '其中 '}${r.unk} 个入试日期还没录全，要看官方页面` : ''].filter(Boolean).join('，')}。${r.live ? '截止近的排在前面。' : ''}</p>
     <div class="lb-list ${LB.busy && !LB.more ? 'dim' : ''}">${LB.rows.map(libItem).join('')}</div>
     ${left > 0 ? `<button type="button" class="btn g-big ${LB.busy ? 'off' : ''}" data-lb="more">${LB.busy && LB.more ? '正在读…' : `再看后面的 ${Math.min(30, left)} 个（还有 ${left} 个）`}</button>` : ''}`;
 }
@@ -84,25 +84,31 @@ function libFull(p){
 }
 
 /* ───────── 读 ───────── */
+const LB_KEEP = 3 * 60e3;   // 读过的专业资料最多用 3 分钟，再点开就重新读（教务可能刚改了截止日，或者刚把这一页关掉）
+const libForget = () => { LB.full = {}; LB.at = {}; LB.oerr = {}; LB.gen = (LB.gen || 0) + 1; };
+// 链接停掉、过期、这一页被关掉：手上的名单和资料都收起来，只留一句话
+function libShut(m){ if (!/打不开了|已经过期|没有开放查院校库/.test(m)) return false; libForget(); Object.assign(LB, {err: m, res: null, rows: [], open: '', busy: false}); LB.seq++; draw(); return true; }
 async function libOpen(){
   if (LB.opening) return; LB.opening = true;
   try { LB.menu = await rpc('guest_lib_menu', {tok: TOK}); LB.err = ''; } catch(e) { LB.err = e.message; }
   LB.opening = false; draw();
 }
-const libF = () => { const f = LB.f, o = {w: libWords(LB.q)}; ['level', 'region', 'stype', 'visa', 'due', 'trk'].forEach(k => { if (f[k]) o[k] = f[k]; }); if (f.trk && f.sub) { if (f.sub[0] === '@') o.cat = f.sub.slice(1); else o.sub = f.sub; } return o; };
+const libF = () => { const f = LB.f, o = {w: libWords(LB.q)}; ['year', 'level', 'region', 'stype', 'visa', 'due', 'trk'].forEach(k => { if (f[k]) o[k] = f[k]; }); if (f.trk && f.sub) { if (f.sub[0] === '@') o.cat = f.sub.slice(1); else o.sub = f.sub; } return o; };
 async function libFind(more){
   const n = ++LB.seq, f = more ? LB.last : libF(), off = more ? LB.rows.length : 0;
   LB.last = f; LB.busy = true; LB.more = !!more; LB.ferr = ''; draw();
   let r = null, er = ''; try { r = await rpc('guest_lib_find', {tok: TOK, f, off}); } catch(e) { er = e.message; }
   if (n !== LB.seq) return;   // 等的时候又换了条件：这一次的不要了
   LB.busy = false;
-  if (er) { if (more) toast(er, true); else { LB.ferr = er; LB.res = null; LB.rows = []; } }
-  else { const have = new Set(more ? LB.rows.map(x => x.id) : []); LB.res = r; LB.menu.today = r.today; LB.rows = more ? LB.rows.concat(r.rows.filter(x => !have.has(x.id))) : r.rows; if (more && !r.rows.length) LB.res.n = LB.rows.length; if (!more) LB.open = ''; }
+  if (er) { if (libShut(er)) return; if (more) toast(er, true); else { LB.ferr = er; LB.res = null; LB.rows = []; } }
+  else { if (!more) libForget(); const have = new Set(more ? LB.rows.map(x => x.id) : []); LB.res = r; LB.menu.today = r.today; const add = r.rows.filter(x => !have.has(x.id)); LB.rows = more ? LB.rows.concat(add) : r.rows; if (more && !add.length) LB.res.n = LB.rows.length; if (!more) LB.open = ''; }
   draw();
 }
 async function libGet(id){
-  if (LB.full[id]) return; delete LB.oerr[id];
-  try { LB.full[id] = await rpc('guest_lib_get', {tok: TOK, id}); } catch(e) { LB.oerr[id] = e.message; }
+  if (LB.full[id] && Date.now() - LB.at[id] < LB_KEEP) return; delete LB.full[id]; delete LB.oerr[id]; const g = LB.gen; draw();
+  let x = null, er = ''; try { x = await rpc('guest_lib_get', {tok: TOK, id}); } catch(e) { er = e.message; }
+  if (g !== LB.gen) return;   // 等的时候又重新查过了：这一份不要，点开时再读新的
+  if (x) { LB.full[id] = x; LB.at[id] = Date.now(); } else if (libShut(er)) return; else LB.oerr[id] = er;
   if (LB.open === id) draw();
 }
 
@@ -114,7 +120,7 @@ app.addEventListener('change', e => { const t = e.target; if (t.dataset.lb !== '
 app.addEventListener('click', e => {
   const a = e.target.closest('[data-lb]'); if (!a || a.dataset.lb === 'f') return; const k = a.dataset.lb, v = a.dataset.v;
   if (k === 'go' || k === 'refind') libGo();
-  else if (k === 'again') { LB.err = ''; draw(); }
+  else if (k === 'again') { LB.err = ''; LB.menu = null; draw(); }
   else if (k === 'quick') { LB.f.due = v; libGo(); }
   else if (k === 'clear') { LB.q = ''; const el = document.getElementById('lb-q'); if (el) el.value = ''; Object.keys(LB.f).forEach(x => { LB.f[x] = ''; }); libGo(); }
   else if (k === 'more') { if (!LB.busy) libFind(true); }
