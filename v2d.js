@@ -156,7 +156,7 @@ function v2Schools(){
       ${PF.track === '艺术' ? `<div class="v2-sctrk v2-scart" role="group" aria-label="艺术再分">${[['', '艺术全部'], ...ART_ALL].map(([k, l]) => { const n = v2Uniq(PROG.filter(p => isArt(p) && (!k || artCats(p).includes(k)))); return n || !k ? `<button class="v2-chip ${(PF.art || '') === k ? 'on' : ''}" data-act="v2-sc-art" data-v="${k}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>` : ''}
       ${wlTrk(PF.track) ? v2ScWlRow() : ''}
       ${v2ScSubRow()}
-      <div class="v2-scsel"><select id="pf-sort" aria-label="排序">${V2_SC_SORT.map(([v, l]) => `<option value="${v}" ${v === (PF.sort || '') ? 'selected' : ''}>排序：${l}</option>`).join('')}</select>${sel('year', '年度')}${sel('level', '类别')}${sel('school_type', '学校类型')}${visaSel()}</div></div>
+      <div class="v2-scsel"><select id="pf-sort" aria-label="排序">${V2_SC_SORT.map(([v, l]) => `<option value="${v}" ${v === (PF.sort || '') ? 'selected' : ''}>排序：${l}</option>`).join('')}</select>${sel('year', '年度')}${sel('level', '类别')}${sel('school_type', '学校类型')}${sel('language', '授课语言')}${visaSel()}</div></div>
     <div id="pg-list" class="v2-schools">${progList()}</div>`;
 }
 

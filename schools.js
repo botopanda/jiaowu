@@ -15,7 +15,7 @@ const PFULL_AT = new Map();
 let PROG_DEEP = false, PROG_NOIDX = false, PROG_STAMP = '', PROG_CHK = '', PROG_CHK_AT = 0, PROG_DRAWN = 0, PROG_ERR = '', PROG_P = null, PS_ON = false, PROG_AT = 0, PROG_GEN = 0;
 const PROG_TTL = 10 * 60e3;   // 手里的院校库超过 10 分钟：再用到的时候在后台重读一遍（别的教务可能刚改过日期）
 const PROG_START_MIN = 300;   // 专业多于 300 个才先给搜索页（少的时候直接列出来）
-const PF = {q:'', field:'', level:'', year:'', school_type:'', track:'', art:'', sub:'', visa:'', quick:''};
+const PF = {q:'', field:'', level:'', year:'', school_type:'', language:'', track:'', art:'', sub:'', visa:'', quick:''};
 const P_CORE = SF_P.filter(f => f.core).map(f => f.k), R_CORE = SF_R.filter(f => f.core).map(f => f.k);
 const R_DATES = SF_R.filter(f => f.t === 'date').map(f => f.k);
 const P_GROUPS = [...new Set(SF_P.map(f => f.g))];
@@ -188,7 +188,7 @@ function progStale(){
 }
 // 切回这个网页时院校库页正开着：也看一下是不是放久了（这时候通用的后台刷新不一定会重画这一页）
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof S !== 'undefined' && S && S.page === 'schools') progStale(); });
-const PS = {q: '', year: '', level: '', field: '', school_type: '', track: '', art: '', sub: '', visa: ''};   // 搜索首页上填的条件（art＝艺术再往下分的哪一类，sub＝再往下的细分方向）
+const PS = {q: '', year: '', level: '', field: '', school_type: '', language: '', track: '', art: '', sub: '', visa: ''};   // 搜索首页上填的条件（art＝艺术再往下分的哪一类，sub＝再往下的细分方向）
 const PS_KEYS = Object.keys(PS);
 const PS_QUICK = {open: '现在可以出愿的', due7: '7 天内截止的', due30: '30 天内截止的'};
 // 「出愿中」：和卡片右边那个标签同一个算法——出愿开始日填了而且已经到了、这一轮还没过（开始日没填的不算：不敢说已经开始）
@@ -203,7 +203,7 @@ function progQuickHit(p, kind, sit){   // sit＝选了「学生情况」：只�
 // art＝再往下分的大类：艺术的（fine、music……）或者文理的（hum、eng……，2026-12-06）；sub＝细分方向。选了艺术时细分方向只认艺术专业的
 const progCatHit = (p, f) => !f.art || !!f.sub || (isWlKey(f.art) ? wlCats(p).includes(f.art) : isArt(p) && artCats(p).includes(f.art));
 const progSubHit = (p, f) => !f.sub || ((f.track !== '艺术' || isArt(p)) && pfVals(p, 'field').includes(f.sub));
-const progMatch = f => (PROG || []).filter(p => (!f.quick || progQuickHit(p, f.quick, f.visa)) && ['year','level','field','school_type'].every(k => !f[k] || pfVals(p, k).includes(f[k])) && trkHit(p, f.track) && progCatHit(p, f) && progSubHit(p, f) && visaHit(p, f.visa) && fzHit(f.q || '', progHay(p)));
+const progMatch = f => (PROG || []).filter(p => (!f.quick || progQuickHit(p, f.quick, f.visa)) && ['year','level','field','school_type','language'].every(k => !f[k] || pfVals(p, k).includes(f[k])) && trkHit(p, f.track) && progCatHit(p, f) && progSubHit(p, f) && visaHit(p, f.visa) && fzHit(f.q || '', progHay(p)));
 // 列表上选了「学生情况」的时候：卡片右边的「下一轮」、按截止日排序，都只看这种学生能考的那几轮
 const progRs = p => PF.visa ? (p.rounds || []).filter(r => visaOk(r, PF.visa)) : (p.rounds || []);
 const progCountTxt = list => { const u = progUniq(list); return `共 ${u} 个专业${list.length > u ? `（${list.length} 条，含不同年度）` : ''}`; };
@@ -212,7 +212,7 @@ const progUniq = ps => new Set(ps.map(p => [p.school, p.level, p.faculty, p.dept
 const progDeepTip = q => q && !PROG_DEEP ? `。要找的是写在要求、备注里的字（比如 N2、线上）？<button type="button" class="ps-link" data-act="ps-deep">连这些资料一起搜（要等几秒）›</button>` : '';
 // 还带着别的条件（只列快截止的、选了方向……）搜不到：多半是条件挡住了，不是库里没有——先说放开条件有几个，不引人去全读。搜索首页和列表共用
 function progLoose(f){
-  const q = (f.q || '').trim(); if (!(f.quick || ['year', 'level', 'field', 'school_type', 'track', 'art', 'sub', 'visa'].some(k => f[k]))) return '';
+  const q = (f.q || '').trim(); if (!(f.quick || ['year', 'level', 'field', 'school_type', 'language', 'track', 'art', 'sub', 'visa'].some(k => f[k]))) return '';
   const n = progUniq(progMatch({q})); if (!n) return '';
   return `这几个条件一起，没有符合的专业。${q ? `只按「${esc(q)}」找有 ${n} 个` : `不限条件有 ${n} 个`} · <button type="button" class="ps-link" data-act="ps-only-q">${q ? '只按这个词找' : '看全部'} ›</button>`;
 }
@@ -279,7 +279,7 @@ function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数
   const sub = !v2 ? '' : PS.track === '艺术' ? psSubSel(ART_ALL.map(([k, l]) => [k, l, artSubsOf(k).filter(w => artSubHas(w) || w === PS.sub), artCatHas(k)]))
     : wlTrk(PS.track) ? psSubSel(WL_CATS.map(([k, l, ws]) => { const have = wlHave(PS.track); return [k, l, ws.filter(w => !have || have.has(w) || w === PS.sub)]; })) : '';
   const visa = `<select id="ps-visa" aria-label="学生情况">${VISA_SIT.map(([v, l]) => `<option value="${v}" ${v === (PS.visa || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  x.f = sel('year', '年度') + sel('level', '类别') + (v2 ? '' : sel('field', '方向')) + sel('school_type', '学校类型') + trk + sub + visa;   // 「方向」只有旧版还有（旧版没有文理艺、细分方向）
+  x.f = sel('year', '年度') + sel('level', '类别') + (v2 ? '' : sel('field', '方向')) + sel('school_type', '学校类型') + sel('language', '授课语言') + trk + sub + visa;   // 「方向」只有旧版还有（旧版没有文理艺、细分方向）
   x.note = PROG ? `院校库一共 ${progUniq(PROG)} 个专业、${new Set(PROG.map(p => p.school)).size} 所学校。先搜、再看，打开就快。<button type="button" class="ps-link" data-act="ps-all">全部列出来 ›</button>` : '';
   return x;
 }
@@ -349,7 +349,7 @@ function pgSchools(){
   const gate = progGate(false); if (gate) return head + gate;   // 还没读进来：正在读 / 搜索首页
   const sel = (k, label) => `<select id="pf-${k}" aria-label="${label}"><option value="">${label}：全部</option>${pfOpts(k).map(x => `<option ${x===PF[k]?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
   return head + progResBar() + `<div class="row"><input type="search" id="pf-q" placeholder="搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda" value="${esc(PF.q)}" style="flex:1;min-width:200px">
-    ${sel('year','年度')}${sel('level','类别')}${sel('field','方向')}${sel('school_type','学校类型')}${visaSel()}</div>
+    ${sel('year','年度')}${sel('level','类别')}${sel('field','方向')}${sel('school_type','学校类型')}${sel('language','授课语言')}${visaSel()}</div>
   <div id="pg-list">${progList()}</div>`;
 }
 // 搜索用的内容（简繁日汉字统一、带上学校的中文名 / 英文名 / 简称），算一次记住
@@ -376,7 +376,8 @@ function progCmpIn(a, b){
 }
 const progCmpAll = (a, b) => pyCmp(progSchoolKey(a), progSchoolKey(b)) || (a.school < b.school ? -1 : a.school > b.school ? 1 : 0) || progCmpIn(a, b);
 // 筛选用的值：「方向」可能写了两个（「机械、工学」），拆开算，选「工学」也能筛出来
-const pfVals = (p, k) => k === 'field' ? String(pv(p, k)).split(/[、,，\/／]/).map(s => s.trim()).filter(Boolean) : [String(pv(p, k))];
+// 授课语言：各轮不一样的写成「【某某选拔】英语」一行一轮（2026-12-31），筛的时候只要有一轮是就算
+const pfVals = (p, k) => k === 'language' ? [...new Set(String(pv(p, k)).split('\n').map(s => s.replace(/^【[^】]*】/, '').trim()))] : k === 'field' ? String(pv(p, k)).split(/[、,，\/／]/).map(s => s.trim()).filter(Boolean) : [String(pv(p, k))];
 const pfOpts = (k, src) => [...new Set((src || PROG).flatMap(p => pfVals(p, k)).filter(Boolean))].sort(k === 'field' ? pyCmp : undefined);
 // 艺术（2026-11-25）：「文理艺」按考试方式分；学的是艺术类内容的（「方向」里写了设计、美术、音乐……），考试按文科 / 理科考，点「艺术」也查得出来
 const ART_FIELD = /艺术|美术|设计|动画|漫画|游戏|影像|电影|写真|摄影|音乐|表演|戏剧|舞蹈|服装|时装|工艺|插画|书法|声优|造形/;
@@ -1053,7 +1054,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (/^pf-(year|level|field|school_type|visa)$/.test(el.id)) { PF[el.id.slice(3)] = el.value; const box = document.getElementById('pg-list'); if (box) { box.innerHTML = progList(); labelTables(); } }
+  if (/^pf-(year|level|field|school_type|language|visa)$/.test(el.id)) { PF[el.id.slice(3)] = el.value; const box = document.getElementById('pg-list'); if (box) { box.innerHTML = progList(); labelTables(); } }
   if (el.dataset && el.dataset.change === 'prog-import' && el.files.length) { progImportFile(el.files[0]); el.value = ''; }
 });
 
@@ -1067,7 +1068,7 @@ const psRead = () => { const t0 = PS.track; PS_KEYS.forEach(k => { const el = do
     if (moved || !okKey(PS.art)) PS.art = '';
     if (moved || !(art ? ART_SUBS : wlTrk(PS.track) ? WL_SUBS : []).includes(PS.sub)) PS.sub = ''; } };
 function psCount(){ psRead(); psFill(false); }
-const PF_CLEAR = () => ({q: '', year: '', level: '', field: '', school_type: '', track: '', art: '', sub: '', visa: '', quick: '', sort: ''});
+const PF_CLEAR = () => ({q: '', year: '', level: '', field: '', school_type: '', language: '', track: '', art: '', sub: '', visa: '', quick: '', sort: ''});
 // 从搜索首页进列表：quick＝点的是哪个常用入口；o.all＝全部列出来；o.deep＝连要求、备注一起搜（把完整资料读进来）
 async function psGo(quick, o = {}){
   if (psGo.busy) return; psGo.busy = true;
@@ -1119,9 +1120,9 @@ document.addEventListener('click', e => {
   if (k === 'pg-retry') progFill(a.closest('.pg-card'), true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'ps-q') { e.preventDefault(); psGo(''); } });
-document.addEventListener('focusout', e => { if (psFill.skip && e.target && /^ps-(year|level|field|school_type|track|sub|visa)$/.test(e.target.id || '')) setTimeout(() => { if (document.querySelector('.ps-wrap')) { psRead(); psFill(true); } }, 0); });
+document.addEventListener('focusout', e => { if (psFill.skip && e.target && /^ps-(year|level|field|school_type|language|track|sub|visa)$/.test(e.target.id || '')) setTimeout(() => { if (document.querySelector('.ps-wrap')) { psRead(); psFill(true); } }, 0); });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'ps-q') { S.dirtyMain = false; PS.q = String(e.target.value || '').trim(); if (e.isComposing) return; clearTimeout(psCount.t); psCount.t = setTimeout(psCount, (PROG || []).length > 800 ? 160 : 0); } });
-document.addEventListener('change', e => { if (e.target && /^ps-(year|level|field|school_type|track|sub|visa)$/.test(e.target.id || '')) { S.dirtyMain = false; if (e.target.id === 'ps-track') { psRead(); psFill(true); } else psCount(); } });   // 换了文理艺：「细分方向」跟着出现 / 换选项
+document.addEventListener('change', e => { if (e.target && /^ps-(year|level|field|school_type|language|track|sub|visa)$/.test(e.target.id || '')) { S.dirtyMain = false; if (e.target.id === 'ps-track') { psRead(); psFill(true); } else psCount(); } });   // 换了文理艺：「细分方向」跟着出现 / 换选项
 
 /* ───────── 教务进系统以后，把这台电脑上记着的院校库目录提前备好（2026-12-02）：点「院校库」的时候不用再等 ───────── */
 document.addEventListener('app-ready', () => {
