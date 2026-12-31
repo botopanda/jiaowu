@@ -174,11 +174,24 @@ function payPaidForm(tid, ym, settle){
   const i = document.getElementById('pp-amt'); if (i && !v2PhoneIs()) i.focus();
 }
 const v2PhoneIs = () => typeof v2Phone === 'function' && v2Phone();   // 手机上不自动弹键盘（多数时候不用填）
+// 2026-12-31（Antigravity 复查）：结算、撤销、改实付从头到尾锁住——读最新数据的那一下页面点不动。以前连点两下，后一次读会把前一次顶掉，
+//   前一次没拿到新数据也不报错，就拿旧的去比，「金额变了不结算」等于没查
+let PAY_BUSY = false;
+async function payLock(fn){
+  if (PAY_BUSY || act.busy) return;
+  PAY_BUSY = true; document.body.classList.add('busy');
+  try { return await fn(); } finally { PAY_BUSY = false; if (!act.busy) document.body.classList.remove('busy'); }
+}
+// 读一次最新的，而且确认真的换上了新的（读的时候被后台刷新顶掉的，再读）
+async function payFresh(){
+  try { for (let i = 0; i < 3; i++) { const was = DB_ALL; await load(); if (DB_ALL !== was) return true; } } catch(err) {}
+  toast('网络不稳，没读到最新的工资，请稍后再点', true); return false;
+}
 const payWas = p => p.paid_amt != null ? `${payNum(p.paid_amt)}|${p.paid_cur}` : '';
 // 2026-12-31（Codex 复查）：动一笔已经结算的工资之前，先读最新的，和页面上看到的对一下——还是不是那一次结算、实付有没有被别人改过。对不上就不做，刷新给他看。
 //   （两个人同时开着这一页：一个刚填了实付，另一个的旧页面点「撤销」会把它清掉；一个撤销后重新结算了，另一个早就开着的框会把钱写进新的那一次）
 async function paySame(tid, ym, at, was){
-  try { await load(); } catch(err) { toast('网络不稳，没读到最新的工资，请稍后再点', true); return false; }
+  if (!await payFresh()) return false;
   const p = payOf(tid, ym); if (p.settled_at === at && payWas(p) === was) return true;
   closeModal(); render(); toast(`这一笔工资刚刚有人动过：现在是「${p.settled_at ? '已结算' + (payPaidTxt(p) ? `，实付 ${payPaidTxt(p)}` : '，没填实付') : '还没结算'}」。已经刷新，请核对后再点`, true, 12000); return false;
 }
@@ -201,22 +214,24 @@ document.addEventListener('click', async e => {
       S.tdMine = ref || null;
       try { await act('file_delete', {fid: v}, '已删除'); } finally { S.tdMine = null; }
       ed.forEach(([id, t]) => { const el = document.getElementById(id); if (el && el.value !== t) { el.value = t; S.dirtyMain = true; } }); reopenModal(); }
-    if (a.dataset.act === 'pay') { e.stopPropagation(); const [tid, ym, what, on] = v.split('|');
-      if (what === 'settled' && on === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 2026-11-23：页面开久了，别拿旧数据算结算明细
+    if (a.dataset.act === 'pay') { e.stopPropagation(); await payLock(async () => { const [tid, ym, what, on] = v.split('|');
+      if (what === 'settled' && on === '1') { if (!await payFresh()) return;   // 2026-11-23：页面开久了，别拿旧数据算结算明细
+        const p = payOf(tid, ym), np = payLs(tid, ym).filter(isPend).length, no = p.settled_at ? '这个月已经结算过了（可能别人刚结算的）' : !p.reviewed_at ? '这个月的审核刚刚被撤销了，要先「审核通过」' : np ? `这个月又有 ${np} 节课待核对，核对完才能结算` : '';
+        if (no) { render(); toast(no + '。已经刷新，请核对后再点', true, 9000); return; }   // 已经不能结算了：不弹框，免得白填
         const was = a.dataset.sig || '', now = paySig(payDetail(tid, ym));
         if (was && was !== now) { render(); toast(`这位老师这个月的课刚刚有变动：页面上是 ${was}，现在是 ${now}。已经刷新了明细，请核对后再点「结算完成」`, true, 12000); return; }
         render(); payPaidForm(tid, ym, true); return; }   // 2026-12-31：确认的框里可以顺手写实付金额（第 91 步）
       const pd = what === 'settled' ? payPaidTxt(payOf(tid, ym)) : '';
       if (pd && !confirm(`撤销 ${tea(tid).name} ${ymLabel(ym)} 的结算？\n\n填过的实付金额（${pd}）也会一起清掉。`)) return;
       if (what === 'settled' && !await paySame(tid, ym, payOf(tid, ym).settled_at, payWas(payOf(tid, ym)))) return;   // 撤销之前再看一眼：别人刚填的实付不能不声不响清掉
-      await act('pay_mark', {tid, month: ym, what, on_: on === '1', ...(isOwner() ? {ledger: curBook()} : {})}, what === 'settled' ? '已撤销结算' : (on === '1' ? '已审核' : '已撤销审核')); }
+      await act('pay_mark', {tid, month: ym, what, on_: on === '1', ...(isOwner() ? {ledger: curBook()} : {})}, what === 'settled' ? '已撤销结算' : (on === '1' ? '已审核' : '已撤销审核')); }); }
     if (a.dataset.act === 'pay-paid') { e.stopPropagation(); const [tid, ym] = v.split('|'); payPaidForm(tid, ym, false); }
-    if (a.dataset.act === 'pay-ok') { const [tid, ym, st] = v.split('|'), m = payPaidRead(); if (m.err) { toast(m.err, true); document.getElementById('pp-amt').focus(); return; }
+    if (a.dataset.act === 'pay-ok') await payLock(async () => { const [tid, ym, st] = v.split('|'), m = payPaidRead(); if (m.err) { toast(m.err, true); document.getElementById('pp-amt').focus(); return; }
       const bk = isOwner() ? {ledger: curBook()} : {}, pd = m.amt === null ? '' : `，实付 ${money(m.amt, m.cur)}`;
-      if (st === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 框开着的时候课也可能变：再对一次，变了就不结算
+      if (st === '1') { if (!await payFresh() || !document.contains(a)) return;   // 框开着的时候课也可能变：再对一次，变了就不结算；读的时候框被关掉了（按了取消）也不结算
         const now = paySig(payDetail(tid, ym)); if (a.dataset.sig !== now) { closeModal(); render(); toast(`这位老师这个月的课刚刚有变动：框里写的是 ${a.dataset.sig}，现在是 ${now}。已经刷新了明细，请核对后再点「结算完成」`, true, 12000); return; }
         await act('pay_mark', {tid, month: ym, what: 'settled', on_: true, ...bk, detail: payDetail(tid, ym), ...(m.amt === null ? {} : {amt: m.amt, cur: m.cur})}, '已标记结算完成' + pd, closeModal); }
-      else if (await paySame(tid, ym, a.dataset.at, a.dataset.was)) await act('pay_paid', {tid, month: ym, ...bk, amt: m.amt, cur: m.cur, was: a.dataset.was}, m.amt === null ? '已清空，按课算的金额为准' : '已保存' + pd, closeModal); }
+      else if (await paySame(tid, ym, a.dataset.at, a.dataset.was)) await act('pay_paid', {tid, month: ym, ...bk, amt: m.amt, cur: m.cur, was: a.dataset.was}, m.amt === null ? '已清空，按课算的金额为准' : '已保存' + pd, closeModal); });
     if (a.dataset.act === 'makeup') { const [lid, on] = v.split('|'); await act('admin_update_lesson', {lid, d: {makeup: on === '1'}}, ME().role==='teacher' ? '已提交申请，教务批准后生效' : on === '1' ? '已标为补课' : '已取消补课标记'); lessonModal(lid); }
   } catch(err) { /* act() 已经提示过 */ }
 });
