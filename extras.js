@@ -98,6 +98,9 @@ const payBooksAll = (tid, ym) => { const bk = lesBook;
   // 2026-11-28：只看这个月真正该算的课（payLs）——已经在别的月份结算过、后来改到这个月的课，不让这个月多出一本「未审核」的账
   return [...new Set([...payLs(tid, ym).filter(l => paidH(l) > 0 || isPend(l)).map(bk), ...(DB.pay || []).filter(p => p.teacher_id === tid && p.ym === ym && p.snap).map(p => p.book || 'K')])].sort(); };
 const payDone = (tid, ym, f) => isOwner() && S.book === 'all' ? (payBooksAll(tid, ym).length > 0 && payBooksAll(tid, ym).every(b => payOfBook(tid, ym, b)[f])) : !!payOf(tid, ym)[f];
+// 2026-12-31（数据库第 91 步）：实付金额——结算时可以写实际发了多少，币种可以和按课算的不一样；没写＝和按课算的一样
+const payPaidTxt = p => p && p.settled_at && p.paid_amt != null ? money(payNum(p.paid_amt), payCur(p.paid_cur)) : '';
+const payPaidOf = (tid, ym) => isOwner() && S.book === 'all' ? payBooksAll(tid, ym).map(b => [b, payPaidTxt(payOfBook(tid, ym, b))]).filter(x => x[1]).map(([b, t]) => `${b === 'mine' ? 'Panda' : 'K'} ${t}`).join('、') : payPaidTxt(payOf(tid, ym));   // 「全部」视图：两本账各写各的
 function payBadge(tid, ym){
   if (ME().role === 'teacher') {
     // 2026-11-26：老师自己看「课时记录」。老师的数据里分不出哪节课是哪本账的，就按给到他的工资记录里进度最慢的那一条来写
@@ -106,9 +109,9 @@ function payBadge(tid, ym){
     return ps.length && ps.every(p => p.settled_at) ? '<span class="tag ok">已结算</span>' : ps.length && ps.every(p => p.settled_at || p.reviewed_at) ? '<span class="tag blue">已审核</span>' : '<span class="tag mute">未审核</span>';
   }
   if (isOwner() && S.book === 'all') return payBooksAll(tid, ym).map(b => { const p = payOfBook(tid, ym, b);
-    return `<span class="tag ${p.settled_at ? 'ok' : p.reviewed_at ? 'blue' : 'mute'}">${b === 'mine' ? 'Panda' : 'K'}：${p.settled_at ? '已结算' : p.reviewed_at ? '已审核' : '未审核'}</span>`; }).join('');
-  const p = payOf(tid, ym);
-  return p.settled_at ? '<span class="tag ok">已结算</span>' : p.reviewed_at ? '<span class="tag blue">已审核</span>' : '<span class="tag mute">未审核</span>';
+    return `<span class="tag ${p.settled_at ? 'ok' : p.reviewed_at ? 'blue' : 'mute'}">${b === 'mine' ? 'Panda' : 'K'}：${p.settled_at ? '已结算' + (payPaidTxt(p) ? ` · 实付 ${payPaidTxt(p)}` : '') : p.reviewed_at ? '已审核' : '未审核'}</span>`; }).join('');
+  const p = payOf(tid, ym), pd = payPaidTxt(p);
+  return p.settled_at ? `<span class="tag ok">已结算</span>${pd ? ` <span class="tag">实付 ${pd}</span>` : ''}` : p.reviewed_at ? '<span class="tag blue">已审核</span>' : '<span class="tag mute">未审核</span>';
 }
 // 第 59 步：结算时把这个月这位老师的逐节明细存下来（时长、单价、金额），以后改了课也看得出当时发了多少
 function payDetail(tid, ym){
@@ -142,7 +145,7 @@ const payDiffTag = (tid, ym) => payDiff(tid, ym) ? '<span class="tag seal">结�
 function payDiffBox(tid, ym){
   const x = payDiff(tid, ym); if (!x) return '';
   const one = r => `${esc(sMD(String(r.d || '')))} ${esc(r.s)} ${esc(r.stu)} ${esc(r.subj)} ${payNum(r.h)} 小时 × ${money(payNum(r.rate), payCur(r.cur))}`;
-  return `<div class="note warn" style="margin-top:8px"><b>结算以后，这个月的课有改动。</b>结算时：${payAmtTxt(x.was.amt)}（${x.was.rows.length} 节 ${hTxt(payNum(x.was.h))} 小时）；现在按课表算：${payAmtTxt(x.now.amt)}（${x.now.rows.length} 节 ${hTxt(x.now.h)} 小时）。
+  return `<div class="note warn" style="margin-top:8px"><b>结算以后，这个月的课有改动。</b>结算时：${payAmtTxt(x.was.amt)}（${x.was.rows.length} 节 ${hTxt(payNum(x.was.h))} 小时）${payPaidTxt(payOf(tid, ym)) ? `，实付 ${payPaidTxt(payOf(tid, ym))}` : ''}；现在按课表算：${payAmtTxt(x.now.amt)}（${x.now.rows.length} 节 ${hTxt(x.now.h)} 小时）。
     ${x.gone.length ? `<div>结算时有、现在没有了：${x.gone.map(one).join('；')}</div>` : ''}${x.added.length ? `<div>结算以后多出来的：${x.added.map(one).join('；')}</div>` : ''}
     ${x.changed.length ? `<div>改了时长或单价：${x.changed.map(r => { const w = x.was.rows.find(y => y.id === r.id); return `${esc(sMD(String(r.d || '')))} ${esc(r.stu)} ${payNum(w.h)} 小时 × ${money(payNum(w.rate), payCur(w.cur))} → ${payNum(r.h)} 小时 × ${money(payNum(r.rate), payCur(r.cur))}`; }).join('；')}</div>` : ''}
     <div class="muted xs">已经发出去的按结算时的算。要按现在的重新算，点「撤销结算」再结算一次；或者差额放到下个月补。</div></div>`;
@@ -155,9 +158,29 @@ function payButtons(tid, ym){
   const p = payOf(tid, ym);
   // 2026-11-29：课程上没填单价的课按 0 元算——结算前在按钮旁边说一声（普通教务建课不能填单价，管理忘了补就会 0 元结清）
   const zr = p.settled_at ? 0 : payDetail(tid, ym).rows.filter(r => !(+r.rate > 0)).length, zt = zr ? `<span class="tag warn" title="课程上没填单价，这几节按 0 元算。到「学生档案 → 课程」里补上单价">${zr} 节课没填单价</span>` : '';
-  if (p.settled_at) return `<span class="muted xs">${esc(p.settled_by || '')} ${bjAt(p.settled_at).slice(5,10).replace('-','/')} 结算</span><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|settled|0">撤销结算</button>`;
+  if (p.settled_at) return `<span class="muted xs">${esc(p.settled_by || '')} ${bjAt(p.settled_at).slice(5,10).replace('-','/')} 结算${payPaidTxt(p) ? ` · 实付 ${payPaidTxt(p)}` : ''}</span><button class="btn sm" data-act="pay-paid" data-v="${tid}|${ym}">${payPaidTxt(p) ? '改实付金额' : '填实付金额'}</button><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|settled|0">撤销结算</button>`;
   if (p.reviewed_at) return `${zt}<span class="muted xs">${esc(p.reviewed_by || '')} 已审核</span><button class="btn gold sm" data-act="pay" data-v="${tid}|${ym}|settled|1" data-sig="${esc(paySig(payDetail(tid, ym)))}">结算完成</button><button class="btn sm" data-act="pay" data-v="${tid}|${ym}|reviewed|0">撤销审核</button>`;
   return `${zt}<button class="btn pri sm" data-act="pay" data-v="${tid}|${ym}|reviewed|1">审核通过</button>`;
+}
+// 结算 / 补填实付金额的框。d＝按课算的明细（已经结算的用当时存下的）；sig＝打开这个框时的金额和节数，点确定前再对一次
+function payPaidForm(tid, ym, settle){
+  const p = payOf(tid, ym), d = settle ? payDetail(tid, ym) : p.snap && Array.isArray(p.snap.rows) ? p.snap : payDetail(tid, ym), sig = `${payAmtTxt(d.amt)}（${d.rows.length} 节 ${hTxt(payNum(d.h))} 小时）`, zero = settle ? d.rows.filter(r => !(+r.rate > 0)).length : 0;
+  openModal(`${mHead(settle ? '结算完成' : '实付金额')}
+    <p style="margin:0 0 12px">${esc(tea(tid).name)} · ${ymLabel(ym)}</p>
+    <div class="card" style="margin:0 0 14px"><small class="muted">按课算</small><br><b style="font-size:18px">${sig}</b>${zero ? `<div class="tag warn" style="margin-top:8px">其中 ${zero} 节课没填单价，是按 0 元算的。要补单价请先点「取消」</div>` : ''}</div>
+    <label class="field"><span>实付金额（可以不填）</span><div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="pp-amt" maxlength="16" autocomplete="off" value="${p.paid_amt != null && !settle ? payNum(p.paid_amt) : ''}" placeholder="和上面一样就空着" style="flex:1;min-width:0">${curSel('pp-cur', settle || !p.paid_cur ? 'CNY' : p.paid_cur)}</div></label>
+    <p class="muted xs" style="margin:6px 0 0">发的钱和上面不一样的时候才写，比如按日元算、发的是人民币。${settle ? '以后也能补填。' : '清空再保存，就是和上面一样。'}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="pay-ok" data-v="${tid}|${ym}|${settle ? 1 : 0}" data-sig="${esc(sig)}" data-was="${p.paid_amt != null && !settle ? `${payNum(p.paid_amt)}|${p.paid_cur}` : ''}">${settle ? '结算完成' : '保存'}</button></div>`);
+  const i = document.getElementById('pp-amt'); if (i && !v2PhoneIs()) i.focus();
+}
+const v2PhoneIs = () => typeof v2Phone === 'function' && v2Phone();   // 手机上不自动弹键盘（多数时候不用填）
+// 框里写的金额：空＝不填；全角数字、逗号、空格、「元」「円」「¥」都认。写得不对返回提示的话
+function payPaidRead(){
+  const cur = document.getElementById('pp-cur').value, s = document.getElementById('pp-amt').value.normalize('NFKC').replace(/[\s,，、元円圆¥￥]/g, '');
+  if (!s) return {amt: null, cur: null};
+  if (!/^\d{1,8}(\.\d+)?$/.test(s) || !(+s > 0)) return {err: '实付金额只写数字，例：4700。和按课算的一样就空着'};
+  if (cur === 'JPY' ? !/^\d+(\.0+)?$/.test(s) : !/^\d+(\.\d{1,2}0*)?$/.test(s)) return {err: cur === 'JPY' ? '日元请填整数' : '人民币最多填到分（两位小数）'};
+  return {amt: +s, cur};
 }
 
 document.addEventListener('click', async e => {
@@ -174,9 +197,17 @@ document.addEventListener('click', async e => {
       if (what === 'settled' && on === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 2026-11-23：页面开久了，别拿旧数据算结算明细
         const was = a.dataset.sig || '', now = paySig(payDetail(tid, ym));
         if (was && was !== now) { render(); toast(`这位老师这个月的课刚刚有变动：页面上是 ${was}，现在是 ${now}。已经刷新了明细，请核对后再点「结算完成」`, true, 12000); return; }
-        const zero = payDetail(tid, ym).rows.filter(r => !(+r.rate > 0)).length;
-        if (!confirm(`给 ${tea(tid).name} 标记 ${ymLabel(ym)} 结算完成？\n\n${now}\n\n${zero ? `注意：其中 ${zero} 节课没填单价，是按 0 元算的。要补单价请点「取消」。\n\n` : ''}存下来的就是这个数。`)) { render(); return; } }
-      await act('pay_mark', {tid, month: ym, what, on_: on === '1', ...(isOwner() ? {ledger: curBook()} : {}), ...(what === 'settled' && on === '1' ? {detail: payDetail(tid, ym)} : {})}, what === 'settled' ? (on === '1' ? '已标记结算完成' : '已撤销结算') : (on === '1' ? '已审核' : '已撤销审核')); }
+        render(); payPaidForm(tid, ym, true); return; }   // 2026-12-31：确认的框里可以顺手写实付金额（第 91 步）
+      const pd = what === 'settled' ? payPaidTxt(payOf(tid, ym)) : '';
+      if (pd && !confirm(`撤销 ${tea(tid).name} ${ymLabel(ym)} 的结算？\n\n填过的实付金额（${pd}）也会一起清掉。`)) return;
+      await act('pay_mark', {tid, month: ym, what, on_: on === '1', ...(isOwner() ? {ledger: curBook()} : {})}, what === 'settled' ? '已撤销结算' : (on === '1' ? '已审核' : '已撤销审核')); }
+    if (a.dataset.act === 'pay-paid') { e.stopPropagation(); const [tid, ym] = v.split('|'); payPaidForm(tid, ym, false); }
+    if (a.dataset.act === 'pay-ok') { const [tid, ym, st] = v.split('|'), m = payPaidRead(); if (m.err) { toast(m.err, true); document.getElementById('pp-amt').focus(); return; }
+      const bk = isOwner() ? {ledger: curBook()} : {}, pd = m.amt === null ? '' : `，实付 ${money(m.amt, m.cur)}`;
+      if (st === '1') { try { await load(); } catch(err) { toast('网络不稳，没读到最新的课，请稍后再点', true); return; }   // 框开着的时候课也可能变：再对一次，变了就不结算
+        const now = paySig(payDetail(tid, ym)); if (a.dataset.sig !== now) { closeModal(); render(); toast(`这位老师这个月的课刚刚有变动：框里写的是 ${a.dataset.sig}，现在是 ${now}。已经刷新了明细，请核对后再点「结算完成」`, true, 12000); return; }
+        await act('pay_mark', {tid, month: ym, what: 'settled', on_: true, ...bk, detail: payDetail(tid, ym), ...(m.amt === null ? {} : {amt: m.amt, cur: m.cur})}, '已标记结算完成' + pd, closeModal); }
+      else await act('pay_paid', {tid, month: ym, ...bk, amt: m.amt, cur: m.cur, was: a.dataset.was}, m.amt === null ? '已清空，按课算的金额为准' : '已保存' + pd, closeModal); }
     if (a.dataset.act === 'makeup') { const [lid, on] = v.split('|'); await act('admin_update_lesson', {lid, d: {makeup: on === '1'}}, ME().role==='teacher' ? '已提交申请，教务批准后生效' : on === '1' ? '已标为补课' : '已取消补课标记'); lessonModal(lid); }
   } catch(err) { /* act() 已经提示过 */ }
 });

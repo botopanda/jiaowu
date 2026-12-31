@@ -224,7 +224,7 @@ function v2Payroll(){
       return st.every(p => p.settled_at) ? ['已结算', 'ok'] : st.every(p => p.reviewed_at) ? ['已审核', 'blue'] : st.some(p => p.settled_at || p.reviewed_at) ? ['部分审核', 'blue'] : null; }
     const p = payOf(t.id, ym); return p.settled_at ? ['已结算', 'ok'] : p.reviewed_at ? ['已审核', 'blue'] : null; };
   // 2026-11-28：金额放最前面（以前排在最后，被右边的小标签挤成「1,4…」）
-  const items = all.sort((a, b) => b.i.pend.length - a.i.pend.length || pyCmp(a.t.name, b.t.name)).map(({t, i}) => ({k: t.id, name: t.name, line: `<b class="v2-amt">${i.amtOk}</b> · ${i.ok.length} 节 ${hTxt(i.hOk)}h`, flag: i.pend.length ? [`待核对 ${i.pend.length}`, 'warn'] : PS(t, i) || ['未审核', 'mute'], q: t.name}));
+  const items = all.sort((a, b) => b.i.pend.length - a.i.pend.length || pyCmp(a.t.name, b.t.name)).map(({t, i}) => ({k: t.id, name: t.name, line: `<b class="v2-amt">${i.amtOk}${payPaidOf(t.id, ym) ? ` → ${payPaidOf(t.id, ym)}` : ''}</b> · ${i.ok.length} 节 ${hTxt(i.hOk)}h`, flag: i.pend.length ? [`待核对 ${i.pend.length}`, 'warn'] : PS(t, i) || ['未审核', 'mute'], q: t.name}));
   const cur = v2Pick('pay', items);
   let detail = '';
   if (cur){

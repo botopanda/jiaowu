@@ -74,7 +74,7 @@ const LOG_COL = {
   files: {name:'文件名', purpose:'用途'},
   teacher_files: {name:'文件名'},
   teacher_notes: {author:'写的人'},
-  pay_status: {reviewed_by:'核对', reviewed_at:'核对时间', settled_by:'发工资', settled_at:'发放时间'},
+  pay_status: {reviewed_by:'核对', reviewed_at:'核对时间', settled_by:'发工资', settled_at:'发放时间', paid_amt:'实付金额', paid_cur:'实付币种'},
   people: {name:'名字', role:'身份', level:'级别', scope:'负责学生', active:'启用', full_view:'完整链接', key:'链接', login:'登录名'},
   programs: {year:'年度', level:'层次', field:'领域', region:'地区', faculty:'学部', dept:'学科'},
   program_rounds: {name:'期', apply_start:'出愿开始', apply_end:'出愿截止', docs_due:'资料截止', first_result:'一次结果', written_date:'笔试', interview_date:'面试', result_date:'放榜', procedure_due:'手续截止'},
@@ -89,7 +89,7 @@ const LOG_ENUM = {
   'people.role': {admin:'教务', teacher:'老师', grader:'评估老师', student:'学生', parent:'家长'}, 'people.level': {top:'管理', normal:'普通'},
   'teacher_files.kind': {cv:'简历', cvp:'照片', cvw:'代表作品'}, 'files.purpose': {hw:'学生交的作业', note:'老师的笔记', ck:'点检作品', cv:'履历', grade:'批改文件', hwref:'作业图片', hwold:'以前那一稿的'},
   'student_msgs.from_role': {student:'学生', parent:'家长'},
-  cur: {CNY:'人民币', JPY:'日元'}, tz: {CN:'北京', JP:'日本'}, book: {K:'Project K', mine:'Panda', both:'两边都教'},
+  cur: {CNY:'人民币', JPY:'日元'}, paid_cur: {CNY:'人民币', JPY:'日元'}, tz: {CN:'北京', JP:'日本'}, book: {K:'Project K', mine:'Panda', both:'两边都教'},
 };
 // 不显示的栏目（内部编号、文件地址这些）
 // 「审批时间」「核对时间」这些和每条上面的时间重复，也不显示（「审批人」「核对」那一项还在）
