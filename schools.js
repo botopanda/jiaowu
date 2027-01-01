@@ -213,7 +213,7 @@ const progSideBar = () => progSides() ? `<div><div class="lb-side" role="group" 
 const progPh = () => PROG_SIDE === '院' && progSides() ? '搜学校、研究科、专攻、教授的名字、研究内容' : '搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda';
 const progSameKey = p => [p.year, p.school, p.faculty || '', p.dept || '', p.level === '研究生' ? 'k' : ''].join('|');   // 同一个专攻的大学院和研究生（非正规生）是两条，和数据库一样
 // 大学院：搜了字就把对得上的教授也列出来
-const progProfs = () => { if (PROG_SIDE !== '院' || !progSides() || typeof prfSlot !== 'function') return ''; const w = libWords(PF.q || ''); return w.length ? prfSlot({w}, {mode: 'search', quiet: true, wait: 500}) : ''; };
+const progProfs = (q = PF.q, quiet = true) => { if (PROG_SIDE !== '院' || !progSides() || typeof prfSlot !== 'function') return ''; const w = libWords(q || ''); return w.length ? prfSlot({w}, {mode: 'search', quiet, wait: 500}) : ''; };
 // 「AI 找学校」没写明学部还是大学院时，也按现在选的这一格找；大学院的专业还一个都没有的时候找全部
 const progPool = () => typeof AIM !== 'undefined' && AIM.on && !progHasG() ? PROG || [] : progSide();
 const progMatch = f => (f.level ? PROG || [] : progPool()).filter(p => (!f.quick || progQuickHit(p, f.quick, f.visa)) && ['year','level','field','school_type','language'].every(k => !f[k] || pfVals(p, k).includes(f[k])) && trkHit(p, f.track) && progCatHit(p, f) && progSubHit(p, f) && visaHit(p, f.visa) && fzHit(f.q || '', progHay(p)));
@@ -274,13 +274,13 @@ function progStartN(base){
   const n = progUniq(base);
   // 有结果也说一声：关键词只找了名字；要找写在要求、备注里的字（N1、英语……）还得点一下
   return n ? `符合条件的有 <b>${n}</b> 个专业` + progCatHint(PS) + (PS.q && !PROG_DEEP ? ` · 关键词找的是学校、专业的名字；<button type="button" class="ps-link" data-act="ps-deep">连要求、备注一起搜 ›</button>` : '')
-    : progLoose(PS) || '没有符合条件的专业，换个说法试试' + progCatHint(PS) + progDeepTip(PS.q);
+    : progLoose(PS) || (PS.q && PROG_SIDE === '院' && progSides() ? '学校和专业的名字里没有这个词；教授的名字和研究内容也会找，找到的列在下面' : '没有符合条件的专业，换个说法试试') + progCatHint(PS) + progDeepTip(PS.q);   // 2027-01-02：打教授的名字时，这里以前只说「没有」，教授要点了「搜索」才出来，会让人以为库里没有这个人
 }
 function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数一起算（打字时只换数字，不用每次都算）
   if (!v2) { PS.track = ''; PS.art = ''; PS.sub = ''; }   // 旧版没有「文理艺」：不留看不见、清不掉的条件
   else PS.field = '';   // 新版没有「方向」下拉了（2026-12-07：和「文理艺 → 细分方向」重复，去掉）：同样不留看不见的条件
   const base = PROG ? progMatch(PS) : [];   // 上面的条件只筛一遍，三个常用入口在这一批里数
-  const x = {n: progStartN(base), lab: psAny() ? '在上面这些条件里，常用的直接点' : '常用的直接点',
+  const x = {n: progStartN(base), prof: PROG ? progProfs(PS.q, false) : '', lab: psAny() ? '在上面这些条件里，常用的直接点' : '常用的直接点',
     quick: Object.entries(PS_QUICK).map(([k, l]) => `<button type="button" data-act="ps-quick" data-v="${k}"><b>${PROG ? progUniq(base.filter(p => progQuickHit(p, k, PS.visa))) : '&nbsp;'}</b><span>${l}</span></button>`).join('')};
   if (!all) return x;
   // 目录还没读回来的时候，下拉框先放固定会有的那几项（类别、学校类型是定好的选项；年度先放眼下这一届），读回来再悄悄换成库里实际有的——打开就是一个能用的页面，没有「正在读」
@@ -305,7 +305,7 @@ function psSubSel(groups){
 function progStart(v2){
   const x = psParts(v2, true);
   return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}">${progSideBar()}<div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="${PROG_SIDE === '院' && progSides() ? progPh() : '搜学校、学部、学科（中日英文都行）'}" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
-    <div class="ps-f">${x.f}</div><div class="ps-n" id="ps-n">${x.n}</div>
+    <div class="ps-f">${x.f}</div><div class="ps-n" id="ps-n">${x.n}</div><div class="ps-prof">${x.prof}</div>
     <div class="ps-lab">${x.lab}</div><div class="ps-quick">${x.quick}</div>${typeof aimBox === 'function' ? aimBox() : ''}<div class="ps-note">${x.note}</div><div class="ps-chkbox">${progChkNote()}</div></div>`;
 }
 function psFill(all){   // 不重画整页，只把数字（all：连下拉的选项）换成新的——搜索框里正在打的字不受影响
@@ -322,7 +322,7 @@ function psFill(all){   // 不重画整页，只把数字（all：连下拉的�
     if (whole) { put('.ps-f', x.f); psFill.skip = false; }
     put('.ps-note', x.note);
   }
-  put('#ps-n', x.n); put('.ps-lab', x.lab); put('.ps-quick', x.quick);
+  put('#ps-n', x.n); put('.ps-prof', x.prof); put('.ps-lab', x.lab); put('.ps-quick', x.quick);
 }
 // 从搜索首页进到列表以后，列表上面那一行：怎么回搜索首页、现在是不是只列「常用入口」那一类
 function progResBar(){
@@ -643,7 +643,7 @@ async function importBusy(file){
   await new Promise(r => setTimeout(r, 60));
 }
 const importIdle = () => { document.body.classList.remove('busy'); const r = document.getElementById('toast-root'); if (r && /正在读表/.test(r.textContent)) { clearTimeout(toast.t); r.innerHTML = ''; } };
-async function readXlsx(buf, want){   // want：要哪一张工作表（名字的写法）；不写＝院校库的
+async function readXlsx(buf, want, only){   // want：要哪一张工作表（名字的写法）；不写＝院校库的。only：没有那一张就算了，不拿第一张顶
   XLSX_1904 = false;
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
   let eocd = -1;
@@ -678,7 +678,7 @@ async function readXlsx(buf, want){   // want：要哪一张工作表（名字�
   const wb = xml(await read('xl/workbook.xml')), rels = xml(await read('xl/_rels/workbook.xml.rels') || '<x/>');
   XLSX_1904 = /^(1|true)$/i.test(tags(wb, 'workbookPr')[0]?.getAttribute('date1904') || '');
   const sheets = [...tags(wb, 'sheet')];
-  const pick =sheets.find(s => (want || /出愿数据库|院校库/).test(s.getAttribute('name'))) || sheets[0];
+  const pick =sheets.find(s => (want || /出愿数据库|院校库/).test(s.getAttribute('name'))) || (only ? null : sheets[0]); if (only && !pick) return [];
   let target = 'xl/worksheets/sheet1.xml';
   if (pick) { const rid = pick.getAttribute('r:id') || pick.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'); const rel = [...tags(rels, 'Relationship')].find(r => r.getAttribute('Id') === rid);
     if (rel) { const t = rel.getAttribute('Target'); target = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); } }
@@ -1095,25 +1095,26 @@ const PF_CLEAR = () => ({q: '', year: '', level: '', field: '', school_type: '',
 async function psProf(f){ const w = PROG_SIDE === '院' && progSides() && f.q && typeof libWords === 'function' ? libWords(f.q) : []; if (!w.length) return false; try { return (await rpc('prof_find', {q: {w}})).n > 0; } catch (e) { return false; } }
 // 从搜索首页进列表：quick＝点的是哪个常用入口；o.all＝全部列出来；o.deep＝连要求、备注一起搜（把完整资料读进来）
 async function psGo(quick, o = {}){
-  if (psGo.busy) return; psGo.busy = true;
+  const my = psGo.n = (psGo.n || 0) + 1, old = () => my !== psGo.n; psGo.busy = true;   // 连着按几次：只算最后一次
   const onStart = !!document.querySelector('.ps-wrap'); if (onStart) psRead();
   try {
     if (!PROG || PROG_P || (o.deep && !PROG_DEEP)) {   // 还没读 / 正在重读（等它读完再数、再画，不拿马上要换掉的那份来筛）/ 要连完整资料
       document.body.classList.add('busy');
-      try { if (PROG_P) await PROG_P.catch(() => {}); if (!PROG) await progLoad(); if (o.deep && !PROG_DEEP) await progLoad(true, true); } finally { document.body.classList.remove('busy'); }
+      try { if (PROG_P) await PROG_P.catch(() => {}); if (!PROG) await progLoad(); if (o.deep && !PROG_DEEP) await progLoad(true, true); } finally { if (!old()) document.body.classList.remove('busy'); }
     }
-    if (S.page !== 'schools') return;   // 等的时候已经去了别的页：不把人拉回来
+    if (old() || S.page !== 'schools') return;   // 等的时候已经去了别的页：不把人拉回来
     if (onStart) {
       if (o.all) PS_KEYS.forEach(k => PS[k] = '');
       const f = {...PF_CLEAR(), ...PS, quick: quick || ''};
-      if (PROG.length && !progMatch(f).length && !(await psProf(f))) { psFill(false); toast(quick && psAny() ? `上面这些条件里，没有「${PS_QUICK[quick]}」专业` : quick ? `现在没有「${PS_QUICK[quick]}」专业` : '没有符合条件的专业，换个说法试试', true); return; }
+      const none = PROG.length && !progMatch(f).length && !(await psProf(f)); if (old() || S.page !== 'schools' || !document.querySelector('.ps-wrap')) return; psRead(); if (PS_KEYS.some(k => String(PS[k] || '') !== String(f[k] || ''))) { psFill(false); return; }   // 等的时候又改了字、改了条件、去了别的页：不拿旧的进列表
+      if (none) { psFill(false); toast(quick && psAny() ? `上面这些条件里，没有「${PS_QUICK[quick]}」专业` : quick ? `现在没有「${PS_QUICK[quick]}」专业` : PROG_SIDE === '院' && progSides() ? '专业和教授里都没有对得上的，换个说法试试' : '没有符合条件的专业，换个说法试试', true); return; }
       if (f.sub && !f.art) f.art = f.track === '艺术' ? artSubCats(f.sub)[0] || 'other' : wlCatsOfWord(f.sub)[0] || '';   // 「艺术（全部）」「文科」下面直接选了细分方向：大类补上，列表上那一排细分方向才看得到、清得掉
       Object.assign(PF, f); if (quick) PF.sort = 'due';   // 「快截止的」「出愿中的」：默认按截止日从近到远排
       S.v2scOpen = {}; S.v2scAll = undefined;
     }
     PS_ON = true; render(); if (onStart) window.scrollTo(0, 0);
-  } catch (e) { toast('院校库没读出来：' + e.message, true); }
-  finally { psGo.busy = false; }
+  } catch (e) { if (!old()) toast('院校库没读出来：' + e.message, true); }
+  finally { if (!old()) psGo.busy = false; }
 }
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('[data-act]'); if (!a) return; const k = a.dataset.act;

@@ -56,6 +56,14 @@ body.v2 .lb-i{padding:0;margin:0;overflow:hidden}
 .prf-l{all:unset;margin-left:10px;font-size:13px;font-weight:400;color:var(--gold-text,#8a5a00);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .prf-g{margin:14px 0 8px;font-size:13px;color:var(--muted)}
 .prf-m{margin-top:10px}
+.prf-d{font-size:13.5px}.prf-d>summary{display:inline-block;cursor:pointer;color:var(--gold-text,#8a5a00);font-weight:600;list-style:none;padding:2px 0}
+.prf-d>summary::-webkit-details-marker{display:none}.prf-d>summary::after{content:"展开 ›";margin-left:8px;font-weight:400}.prf-d[open]>summary::after{content:"收起"}
+.prf-d dl{margin:8px 0 4px;display:grid;gap:10px;padding:14px;background:var(--surface,#fff);border-radius:10px}
+.prf-d dl>div:not(.prf-dh){display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 14px}
+.prf-d dt{color:var(--muted);font-size:13px}.prf-d dd{margin:0;line-height:1.8;overflow-wrap:anywhere}
+.prf-d dd a{color:var(--gold-text,#8a5a00);text-underline-offset:3px}
+.prf-dh{margin-top:4px;padding-top:12px;border-top:1px solid var(--line,#ebebea);font-weight:700;font-size:13.5px}.prf-dh .muted{font-weight:400}
+@media(max-width:600px){.prf-d dl>div:not(.prf-dh){grid-template-columns:1fr}}
 .prf-x{margin:-8px 0 12px}
 .prf-st{margin:0 0 12px;line-height:1.8}
 .tp{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--line,#ebebea)}

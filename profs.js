@@ -29,13 +29,28 @@ const prfMine = (p, s) => { const q = s.q, x = s.o.mode !== 'dept' ? p.at : p.at
   return (e.length ? e : [...x]).sort((a, b) => (PRF_RANK[a.adm] || 3) - (PRF_RANK[b.adm] || 3)); };
 const prfWhere = a => [a.f, a.d].filter(Boolean).join(' ') || a.raw || '';
 const prfUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+/* 详细资料（2027-01-02，数据库第 94 步）：栏目名 → 教授库表里的栏目。前面的给所有人看；核对说明（note）数据库只给教务和老师 */
+const PRF_INFO = [['field', '专门领域'], ['theme', '研究主题'], ['work', '代表作品'], ['paper', '著作・论文'], ['show', '展览・活动'], ['award', '受赏'], ['edu', '学历'], ['career', '经历'], ['class', '担当科目'],
+  ['want', '想收的学生・事前联系'], ['msg', '给学生的话'], ['lab', '研究室'], ['site', '个人网站']];
+const prfLines = t => String(t || '').split(/(https?:\/\/[^\s<>"；;、，（）「」]+)/).map((x, n) => n % 2 ? `<a href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x.length > 60 ? x.slice(0, 57) + '…' : x)}</a>` : esc(x)).join('').replace(/\n/g, '<br>');   // 先认网址再转义：带 & 的网址不会断
+const prfLink = (u, t) => prfUrl(u) ? `<a href="${esc(prfUrl(u))}" target="_blank" rel="noopener noreferrer">${t}</a>` : '';
+const prfG = {'在指导名单': '在指导教员名单里', '在教员名单': '在大学院教员名单里，能不能当指导教员没写', '不在指导名单': '不在指导教员名单里', '补助或只上课': '只辅助指导或上课', '须共同指导': '要和别的教授共同指导'};
+function prfMore(p, s){   // 展开以后看到的：本人的资料 → 每个专攻能不能报 → 这所学校大学院的资料 → 核对说明
+  const i = p.info || {}, z = (s.sch || {})[p.school] || {}, row = (l, h) => h ? `<div><dt>${l}</dt><dd>${h}</dd></div>` : '';
+  const own = PRF_INFO.filter(([k]) => k !== 'theme' && !(k === 'field' && (p.area || '').includes(i.field))).map(([k, l]) => row(l, i[k] && prfLines(i[k]))).join('') + row('身份', i.kind && esc(i.kind)) + row('要留意', i.tip && prfLines(i.tip)) + row('别的写法', p.alias && esc(p.alias));
+  const seen = new Set(), at = p.at.map(a => `${[a.c, prfWhere(a)].filter(Boolean).map(esc).join(' · ')}<br><span class="muted">${[prfG[a.g], prfAdm(a)[0], a.re && prfYm(a.re) + '退职'].filter(Boolean).map(esc).join('，')}</span>`).filter(h => !seen.has(h) && seen.add(h));
+  const src = String(i.src || '').split(/[\s；;]+/).map(prfUrl).filter(Boolean), links = [prfLink(i.list, '教员一览'), ...src.slice(0, 4).map((u, n) => prfLink(u, src.length > 1 ? `招生名单的依据 ${n + 1}` : '招生名单的依据'))].filter(Boolean);
+  const sch = row('研究生制度', z.res && (esc({'有': '有，外国人可以申请', '无': '没有，或者不收外国人', '/': '官网没查到'}[z.res] || z.res) + (z.res_note ? '<br>' + prfLines(z.res_note) : ''))) + row('官方页面', [prfLink(z.exam, '大学院入试'), prfLink(z.res_url, '研究生'), prfLink(z.expo, '毕业展・修了展')].filter(Boolean).join('　'));
+  return own + row('能不能报', at.join('<br>')) + row('官方资料', links.join('　')) + (sch ? `<div class="prf-dh">${esc(p.school)}的大学院</div>${sch}` : '') + (p.note || z.note ? `<div class="prf-dh">核对说明<span class="muted">（教务和老师看得到）</span></div>${row('这位教授', p.note && prfLines(p.note))}${row('这所学校', z.note && prfLines(z.note))}` : '');
+}
 function prfItem(p, s){
-  const a = prfMine(p, s)[0] || p.at[0] || {}, dept = s.o.mode === 'dept', mine = p.at.filter(x => prfWhere(x) === prfWhere(a)), rest = [...new Set(p.at.map(prfWhere))].filter(w => w !== prfWhere(a)), u = prfUrl(p.url);
+  const a = prfMine(p, s)[0] || p.at[0] || {}, dept = s.o.mode === 'dept', mine = p.at.filter(x => prfWhere(x) === prfWhere(a)), rest = [...new Set(p.at.map(prfWhere))].filter(w => w !== prfWhere(a)), u = prfUrl(p.url), i = p.info || {}, dirs = [...new Set(p.at.flatMap(x => x.dirs || []))].filter(x => x && !/不明/.test(x));
   const admOf = w => { const xs = p.at.filter(x => prfWhere(x) === w), mix = new Set(xs.map(x => x.adm)).size > 1; return [...new Set(xs.map(x => ((mix || /博士|研究生/.test(x.c || '')) && x.c ? x.c + '：' : '') + prfAdm(x)[0]))].join('，'); };   // 修士和博士不一样：写明是哪个
   const also = rest.length ? `<p class="prf-w">${dept ? '同时在' : '也在'} ${rest.map(w => `${esc(w)}（${esc(admOf(w))}）`).join('、')}</p>` : '';
   return `<li class="prf-i"><div class="prf-h"><b>${esc(p.name)}</b>${p.title ? `<span class="muted small">${esc(p.title)}</span>` : ''}${prfTags(a, mine)}</div>
     ${dept ? (!s.q.dept && a.d ? `<p class="prf-w">${esc(a.d)}</p>` : '') : `<p class="prf-w"><b>${esc(p.school)}</b> ${esc(prfWhere(a))}</p>`}
-    ${p.area ? `<p class="prf-a">${esc(p.area)}</p>` : ''}${also}
+    ${dirs.length ? `<p class="prf-w">方向：${dirs.map(esc).join('、')}</p>` : ''}${p.area ? `<p class="prf-a">${esc(p.area)}</p>` : ''}${i.theme ? `<p class="prf-a"><span class="muted">研究主题</span> ${prfLines(i.theme)}</p>` : ''}${also}
+    ${p.info ? `<details class="prf-d" data-prfd="${esc(p.id)}" ${s.open && s.open.has(p.id) ? 'open' : ''}><summary>详细资料</summary><dl>${prfMore(p, s)}</dl></details>` : ''}
     <div class="prf-b">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">官网上的介绍</a>` : ''}${p.checked ? `<span class="muted xs">${esc(p.checked)} 核对</span>` : ''}${prfStaff() && s.o.pick ? `<button type="button" class="btn sm" data-prf="pick" data-v="${esc(p.id)}" data-s="${s.id}">选这位</button>` : prfStaff() ? `<button type="button" class="btn sm" data-prf="add" data-v="${esc(p.id)}" data-s="${s.id}">加到学生</button>` : ''}</div></li>`;
 }
 function prfHtml(s){
@@ -66,9 +81,10 @@ async function prfLoad(s, more){
   let r = null, er = ''; try { r = await prfRpc({...s.q, ...(s.only && s.o.mode !== 'dept' ? {adm: '招'} : {}), off: more ? s.rows.length : 0}); } catch(e) { er = (e && e.message) || '读不出来'; }
   if (s.seq !== seq) return; s.busy = false;
   if (er) { if (prfGuest && typeof libShut === 'function' && libShut(er)) return; if (more) toast(er, true); else s.err = er; }
-  else { const have = new Set(more ? s.rows.map(x => x.id) : []), add = r.rows.filter(x => !have.has(x.id)); s.rows = more ? s.rows.concat(add) : r.rows; if (!s.only || s.o.mode === 'dept') { s.n = r.n; s.yes = r.yes; } if (!more) s.at = Date.now(); if (more && !add.length) { if (s.only) s.yes = s.rows.length; else s.n = s.rows.length; } }
+  else { s.sch = {...(more ? s.sch : {}), ...(r.sch || {})}; const have = new Set(more ? s.rows.map(x => x.id) : []), add = r.rows.filter(x => !have.has(x.id)); s.rows = more ? s.rows.concat(add) : r.rows; if (!s.only || s.o.mode === 'dept') { s.n = r.n; s.yes = r.yes; } if (!more) s.at = Date.now(); if (more && !add.length) { if (s.only) s.yes = s.rows.length; else s.n = s.rows.length; } }
   prfPaint(s);
 }
+document.addEventListener('toggle', e => { const d = e.target; if (!d.dataset || !d.dataset.prfd) return; const el = d.closest('[data-prfslot]'), s = el && prfById(el.dataset.prfslot); if (!s) return; s.open = s.open || new Set(); s.open[d.open ? 'add' : 'delete'](d.dataset.prfd); }, true);
 const prfForget = () => PRF.m.clear();
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-prf]'); if (!b) return; const k = b.dataset.prf, s = prfById(b.dataset.s);
@@ -188,14 +204,17 @@ document.addEventListener('click', e => {
   inp.addEventListener('change', () => { if (inp.isConnected || !inp.files.length || S.page !== 'schools') return; inp.hidden = true; document.body.appendChild(inp); inp.dispatchEvent(new Event('change', {bubbles: true})); inp.remove(); }, {once: true});
 }, true);
 const PRF_COLS = {code: '编号', un: '把握', dir: '方向', f1: '院校库大类', f2: '院校库细分方向', school: '学校', course: '课程', raw: '研究科・专攻・领域', name: '教授', alias: '别名・另一种写法', title: '职位', area: '细分・研究领域', st: '复查结果', tip: '提醒', g: '指导资格',
-  adm: '2027年度招生', re: '退职预定', url0: '教授介绍页（原表）', url1: '复查依据', checked: '复查日期', of: '官方研究科', od: '官方专攻'};
+  adm: '2027年度招生', re: '退职预定', url0: '教授介绍页（原表）', url1: '复查依据', checked: '复查日期', of: '官方研究科', od: '官方专攻', kind: '身份', tip2: '其他提醒', memo: '复查说明', list: '教员一览页（原表）'};
+const PRF_TIP = {'理论研究型': '偏理论研究，不是创作', '方向不太对口': '专门领域和这里标的方向不完全一样'}, PRF_TIP_OK = /^(理论研究型|方向不太对口|专门职课程|只收女生|有指导期限|\d{4}年\d+月入学的(募集|出愿)已(结束|截止)(（\d{4}年\d+月考试那一轮，之后的轮次只招别的课程）)?|能不能当主指导要先问学校|报考前要先和(大学院入試グループ|入試課|学校|教授|导师)商量(（※印）)?)$/;   // 认得的才给所有人看，别的说法一律只写进核对说明
+const prfTips = s => String(s || '').split(/[、；;\n](?![^（]*）)/).map(x => x.trim()).filter(Boolean), PRF_DEL = '清除';   // 空着＝不动，写「清除」＝删掉（数据库那边照这个办）
 const prfSplit = s => String(s || '').split(/[｜|]/).map(x => x.trim()).filter(Boolean);
 // 表里一行＝一位教授在一个专攻；同一所学校、同名的合成一位。不在任、查不到的不导入——但以前导入过的要送一次「不在」，才会从名单上消失
 function rowsToProfs(rows){
   const txt = v => v && typeof v === 'object' && 'num' in v ? v.num : String(v ?? '').trim();
   const hi = rows.findIndex(r => r && r.some(c => txt(c) === '教授') && r.some(c => txt(c) === '学校')); if (hi < 0) throw new Error('这张表里没有「学校」「教授」这两栏，不像是大学院教授库');
-  const head = rows[hi].map(txt), ix = {}; Object.entries(PRF_COLS).forEach(([k, l]) => { ix[k] = head.findIndex(h => h === l || (k === 'adm' && /^\d{4}年度招生$/.test(h)) || ((k === 'of' || k === 'od') && h.startsWith(l))); });
-  const miss = ['school', 'name', 'st', 'adm', 'g'].filter(k => ix[k] < 0); if (miss.length) throw new Error('这张表缺少：' + miss.map(k => PRF_COLS[k]).join('、'));
+  const head = rows[hi].map(txt), ix = {}; Object.entries(PRF_COLS).forEach(([k, l]) => { ix[k] = head.findIndex(h => h === l || (k === 'adm' && /^\d{4}年度招生$/.test(h)) || ((k === 'of' || k === 'od') && h.startsWith(l) && /^(・コース・領域)?(（.*）|\(.*\))?$/.test(h.slice(l.length)))); });
+  const miss = ['code', 'school', 'name', 'title', 'course', 'raw', 'area', 'st', 'adm', 'g', 'of', 'od'].filter(k => ix[k] < 0); if (miss.length) throw new Error('这张表缺少：' + miss.map(k => PRF_COLS[k]).join('、') + '。缺了栏目导进去，教授原来的资料会被清掉，所以先不导。请用整理好的「导入用」那一份');
+  PRF_INFO.forEach(([k, l]) => { ix['i_' + k] = head.indexOf(l); }); const hasI = k => ix[k] >= 0, plus = (o, k, v, sep = '\n') => { v = String(v || '').trim(); if (v && !(o[k] || '').includes(v)) o[k] = [o[k], v].filter(Boolean).join(sep); };
   const g = (r, k) => ix[k] < 0 ? '' : txt(r[ix[k]]), day = v => { if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10); const n = +v; return n > 30000 && n < 80000 ? new Date(Date.UTC(1899, 11, 30) + n * 864e5).toISOString().slice(0, 10) : ''; };
   const by = new Map(), bad = [], mix = [], unk = []; let n = 0, off = 0, noat = 0; const G = ['在指导名单', '须共同指导', '补助或只上课', '不在指导名单'], gBest = (a, b) => { const i = G.indexOf(a), j = G.indexOf(b); return i < 0 ? b : j < 0 || i <= j ? a : b; };
   const admCol = head.find(h => /^\d{4}年度招生$/.test(h)), y = admCol ? admCol.slice(0, 4) : '2027';
@@ -203,8 +222,12 @@ function rowsToProfs(rows){
     const school = r && g(r, 'school'), name = r && g(r, 'name'); if (!school || !name) return; n++;
     const key = school + '|' + fz(name), on = ['在任', '有变化'].includes(g(r, 'st')); if (!on) off++;
     if (!on && !['不在', '查不到'].includes(g(r, 'st'))) unk.push(`第 ${hi + ri + 2} 行 ${school} ${name}：复查结果「${g(r, 'st')}」`); else if (on && !['招', '不招', '未定', '不明', ''].includes(g(r, 'adm'))) unk.push(`第 ${hi + ri + 2} 行 ${school} ${name}：招生「${g(r, 'adm')}」`);
-    let p = by.get(key); if (!p) by.set(key, p = {codes: [], school, name, alias: '', title: '', area: '', url: '', checked: '', fields: [], at: []});
-    if (g(r, 'code')) p.codes.push(g(r, 'code'));
+    let p = by.get(key); if (!p) by.set(key, p = {codes: [], school, name, alias: '', title: '', area: '', url: '', checked: '', fields: [], at: [], info: {}});
+    if (on) { const f = p.info; PRF_INFO.forEach(([k]) => { const v = g(r, 'i_' + k); if (v === PRF_DEL) f[k] = f[k] || PRF_DEL; else if (v) { if (f[k] === PRF_DEL) f[k] = ''; plus(f, k, v); } });
+      if (hasI('kind')) { f.kind = f.kind || ''; if (!['', '不明', '专任'].includes(g(r, 'kind'))) plus(f, 'kind', g(r, 'kind'), '、'); } if (hasI('list')) { f.list = f.list || prfUrl(g(r, 'list').split(/[\s；;]+/)[0]); } if (hasI('url1')) { f.src = f.src || ''; g(r, 'url1').split(/[\s；;]+/).map(prfUrl).forEach(u => plus(f, 'src', u)); }
+      const T = prfTips(g(r, 'tip2')), del = k => g(r, k) === PRF_DEL; if (hasI('tip2')) { f.tip = f.tip || (del('tip2') ? PRF_DEL : ''); T.forEach(t => { if (PRF_TIP_OK.test(t)) { if (f.tip === PRF_DEL) f.tip = ''; plus(f, 'tip', PRF_TIP[t] || t); } }); }
+      if (hasI('memo')) { p.note = p.note || (del('memo') ? PRF_DEL : ''); const m = [g(r, 'memo'), ...T.filter(t => !PRF_TIP_OK.test(t))].filter(t => t && t !== PRF_DEL).join('；'); if (m && p.note === PRF_DEL) p.note = ''; if (m && !p.note.includes(m)) p.note += `${p.note ? '\n' : ''}【${[g(r, 'dir'), g(r, 'course')].filter(Boolean).join(' · ')}】${m}`; } }
+    if (g(r, 'code')) p.codes.push(g(r, 'code')); else unk.push(`第 ${hi + ri + 2} 行 ${school} ${name}：没填编号`);
     if (on || !p.title) p.title = g(r, 'title') || p.title; if (!p.alias) p.alias = g(r, 'alias');
     const ar = g(r, 'area').replace(/^官网未写研究主题[；;]?\s*/, ''); if (ar && !p.area.includes(ar)) p.area = [p.area, ar].filter(Boolean).join('；').slice(0, 400);
     const u = [g(r, 'url0'), ...g(r, 'url1').split(/[\s；;]+/)].find(x => /^https?:\/\//i.test(x)); if (u && !p.url) p.url = u;
@@ -235,7 +258,7 @@ function prfDiff(old, src){
   list.forEach(p => { const g = at(p.school, []), n = fz(p.name); let x = g.find(y => y.n === n);
     if (!x) { x = g.find(y => y.codes.some(c => p.codes.includes(c))); if (x && x.at) clash.push(`${p.school} ${x.name}、${p.name}：编号都是 ${p.codes.find(c => x.codes.includes(c))}`); else if (x) ren.push(`${p.school} ${x.o.name} → ${p.name}`); }
     if (!x) { x = {o: null}; g.push(x); const c = p.codes.find(c => was.has(p.school + '|' + c)); if (c) clash.push(`${p.school} ${p.name}：编号 ${c} 以前是「${was.get(p.school + '|' + c).name}」的`); }
-    if (x.o) p.codes.forEach(c => { const o = was.get(p.school + '|' + c); if (o && o !== x.o) mv.push(`${p.school} ${c}：${o.name} → ${p.name}`); }); Object.assign(x, {n, codes: p.codes, at: p.at, name: p.name}); });
+    if (x.o) p.codes.forEach(c => { const o = was.get(p.school + '|' + c); if (o && o !== x.o) mv.push(`${p.school} ${c}：${o.name} → ${p.name}`); }); p.was = x.o ? x.o.name : ''; Object.assign(x, {n, codes: p.codes, at: p.at, name: p.name}); });
   S.forEach((g, school) => { const own = new Map(); g.forEach(x => new Set(x.codes).forEach(c => { const q = own.get(c); if (q) clash.push(`${school} ${q.name || q.o.name}、${x.name || x.o.name}：编号都是 ${c}`); else own.set(c, x); }));
     const nm = x => x.name || x.o.name, uq = xs => [...new Set(xs.filter(Boolean))], say = xs => xs.map(n => `「${n}」`).join('、');
     g.filter(x => x.o).forEach(x => { const to = uq(x.o.codes.map(c => own.get(c))).filter(y => y.o), from = uq(x.codes.map(c => was.get(school + '|' + c)));
@@ -245,26 +268,38 @@ function prfDiff(old, src){
     return x.o.at.filter(y => !is.has(y.join('|'))).map(([f, d, c]) => `${x.o.school} ${x.o.name}：${[f, d].filter(Boolean).join(' ')}${c ? `（${c}）` : ''}`); });
   return {list, lost, ren, mv: [...new Set(mv)], clash: [...new Set(clash)]};
 }
+// 教授库同一个文件里的「学校一览」：研究生制度、大学院入试页、修了展页。没有这一页就不导
+const PRS_COLS = {res: '研究生制度', res_note: '研究生制度说明', res_url: '研究生制度依据', exam: '大学院入试页', expo: '毕业・修了展页'};
+function rowsToSchools(rows){
+  const txt = v => v && typeof v === 'object' && 'num' in v ? v.num : String(v ?? '').trim(), hi = rows.findIndex(r => r && r.some(c => txt(c) === '学校') && r.some(c => txt(c) === '研究生制度') && !r.some(c => txt(c) === '教授')); if (hi < 0) return [];
+  const head = rows[hi].map(txt), g = (r, l) => head.indexOf(l) < 0 ? '' : txt(r[head.indexOf(l)]);   // 表里没有的栏目、空着的、「未查」：不送，原来的留着
+  return rows.slice(hi + 1).filter(r => r && g(r, '学校')).map(r => { const o = {school: g(r, '学校'), info: {}}, m = g(r, '备注');
+    Object.entries(PRS_COLS).forEach(([k, l]) => { const v = g(r, l); if (!v || v === '未查') return; if (v === PRF_DEL) { o.info[k] = v; return; } const x = /^(res_url|exam|expo)$/.test(k) ? prfUrl(v.split(/[\s；;]+/)[0]) : v; if (x) o.info[k] = x; });
+    if (m && m !== '未查') o.note = m; return o; });
+}
 async function prfImportFile(file){
   try {
     if (file.size > 20 * 1024 * 1024) { toast('这个文件太大，最多 20MB', true); return; }
-    const csv = /\.csv$/i.test(file.name); await importBusy(file); let x;
-    try { x = rowsToProfs(csv ? readCsv(await file.text()) : await readXlsx(await file.arrayBuffer(), /^教授库$/)); } finally { importIdle(); }
+    const csv = /\.csv$/i.test(file.name); await importBusy(file); let x, sch = [];
+    try { const buf = csv ? null : await file.arrayBuffer(); x = rowsToProfs(csv ? readCsv(await file.text()) : await readXlsx(buf, /^教授库$/)); if (buf) sch = rowsToSchools(await readXlsx(buf, /^学校一览$/, true)); } finally { importIdle(); }
     if (!x.list.length) { toast('表里没有教授', true); return; }
+    try { await rpc('prof_schools_import', {rows: []}); } catch(e) { toast(`数据库还没有放详细资料的地方（第 94 步），先不导入：导了也存不下来（${e.message}）`, true, 10000); return; }
     // 现在挂在某个专攻、这次的表里没有的：逐位比出来，先列给人看（多半是对照表没给全，导入以后会从那个专攻下面消失）。没读到现在的名单就不让导
     let old; try { old = await rpc('profs_links', {}); } catch(e) { toast(`没读到系统里现在的教授名单，没法比对，先不导入。请再试一次（${e.message}）`, true, 8000); return; }
     const df = prfDiff(old, x.list), less = df.lost, stop = [...x.unk, ...df.clash], few = (xs, n = 5) => esc(xs.slice(0, n).join('、')) + (xs.length > n ? ` 等 ${xs.length} 处` : '');
-    PRF.pend = stop.length ? null : df.list; const all = xs => xs.length > 5 ? `<details><summary>全部列出来</summary>${xs.map(esc).join('<br>')}</details>` : ''; const sc = new Set(x.list.map(p => p.school)).size;
+    PRF.pend = stop.length ? null : df.list; PRF.pendSch = sch; PRF.seen = JSON.stringify(old); const tick = (id, t) => stop.length ? '' : `<label class="small"><input type="checkbox" class="tp-ok" id="${id}"> ${t}</label>`; const all = xs => xs.length > 5 ? `<details><summary>全部列出来</summary>${xs.map(esc).join('<br>')}</details>` : ''; const sc = new Set(x.list.map(p => p.school)).size, rich = x.list.filter(p => p.at.some(a => a.st !== '不在') && PRF_INFO.some(([k]) => (p.info || {})[k])).length;
     openModal(`${mHead('导入教授库')}<div class="stats"><div class="stat"><small>在任的教授</small><b>${x.on}</b></div><div class="stat"><small>学校</small><b>${sc}</b></div><div class="stat"><small>表里的行数</small><b>${x.n}</b></div></div>
-      <div class="note">表里一行是一位教授在一个专攻，同一所学校的同一位教授合成一位。已经导入过的会更新，学生志望校里加过的意向教授不会断。表里没有的教授不动。</div>
-      ${stop.length ? `<div class="note warn"><b>这份表里有 ${stop.length} 处要先改好，现在不能导入</b>：${few(stop)}${df.clash.length ? '。同一个编号要一直是同一位教授：只是改了名字的，这位的几行一起改；其实是两个人的，给新的那位换一个没用过的编号' : ''}${all(stop)}</div>` : ''}${less.length ? `<div class="note warn"><b>导入以后，有 ${less.length} 处教授会从专攻下面消失</b>：${few(less)}。如果不是真的换了专攻，多半是「专攻写法对照」没给全，请先不要导入。${all(less)}</div>` : ''}${df.ren.length ? `<div class="note warn">编号一样、名字不一样，会当成<b>同一位教授改了名</b>（学生加过的也跟着改）：${few(df.ren)}。如果其实是两个人，请先不要导入。${all(df.ren)}</div>` : ''}${df.mv.length ? `<div class="note warn"><b>有 ${df.mv.length} 个编号换到了另一位教授名下</b>：${few(df.mv)}。多半是名字填错了行，请先看一下表；确实重新编过号的才导入。${all(df.mv)}</div>` : ''}${x.bad.length ? `<div class="note warn">研究科和专攻的个数对不上，先不挂在专攻下面：${few(x.bad)}${all(x.bad)}</div>` : ''}${x.mix.length ? `<div class="note warn">同一个专攻招不招写得不一样，先标「要问学校」：${few(x.mix)}${all(x.mix)}</div>` : ''}
+      <div class="note">表里一行是一位教授在一个专攻，同一所学校的同一位教授合成一位。已经导入过的会更新，学生志望校里加过的意向教授不会断。表里没有的教授不动。${rich ? `<br>带详细资料（作品、经历、受赏这些）的有 ${rich} 位。` : ''}${sch.length ? `<br>「学校一览」里 ${sch.length} 所学校的大学院资料一起导入。` : ''}</div>
+      ${stop.length ? `<div class="note warn"><b>这份表里有 ${stop.length} 处要先改好，现在不能导入</b>：${few(stop)}${df.clash.length ? '。同一个编号要一直是同一位教授：只是改了名字的，这位的几行一起改；其实是两个人的，给新的那位换一个没用过的编号' : ''}${all(stop)}</div>` : ''}${less.length ? `<div class="note warn"><b>导入以后，有 ${less.length} 处教授会从专攻下面消失</b>：${few(less)}。如果不是真的换了专攻，多半是「专攻写法对照」没给全，请先不要导入。${all(less)}${tick('tp-less-ok', '看过了，这些教授真的不在这些专攻了')}</div>` : ''}${df.ren.length ? `<div class="note warn">编号一样、名字不一样，会当成<b>同一位教授改了名</b>（学生加过的也跟着改）：${few(df.ren)}。如果其实是两个人，请先不要导入：作品、经历这些也会跟着换到新名字下面。${all(df.ren)}${tick('tp-ren-ok', '看过了，都是同一个人改了名')}</div>` : ''}${df.mv.length ? `<div class="note warn"><b>有 ${df.mv.length} 个编号换到了另一位教授名下</b>：${few(df.mv)}。多半是名字填错了行，请先看一下表；确实重新编过号的才导入。${all(df.mv)}${tick('tp-mv-ok', '看过了，确实重新编过号')}</div>` : ''}${x.bad.length ? `<div class="note warn">研究科和专攻的个数对不上，先不挂在专攻下面：${few(x.bad)}${all(x.bad)}</div>` : ''}${x.mix.length ? `<div class="note warn">同一个专攻招不招写得不一样，先标「要问学校」：${few(x.mix)}${all(x.mix)}</div>` : ''}
       ${x.noat ? `<div class="note warn">有 ${x.noat} 行还没填「官方研究科」。这些教授搜名字找得到，但不会出现在院校库的专攻下面。</div>` : ''}${x.off ? `<div class="muted small">写着「不在」「查不到」的 ${x.off} 行不列给人看。</div>` : ''}
       <div class="row">${stop.length ? '' : '<button class="btn pri" data-act="tp-import-go">确认导入</button>'}<button class="btn" data-act="close">${stop.length ? '关掉' : '取消'}</button></div>`, true);
   } catch(e) { toast(e.message, true, 8000); }
 }
 async function prfImportGo(){
-  const list = PRF.pend; if (!list || PRF.run) return; PRF.run = true; document.body.classList.add('busy'); let n = 0, u = 0, i = 0;
-  try { for (; i < list.length; i += 150) { const r = await rpc('profs_import', {rows: list.slice(i, i + 150)}); n += r.new; u += r.updated; } }
+  const list = PRF.pend; if (!list || PRF.run) return; if ([...document.querySelectorAll('.tp-ok')].some(c => !c.checked)) { toast('上面黄色的提醒还没看完：看过没问题的，先在那一条下面打勾，再导入', true); return; } PRF.run = true; document.body.classList.add('busy'); let n = 0, u = 0, i = 0;
+  try { if (JSON.stringify(await rpc('profs_links', {})) !== PRF.seen) { PRF.pend = null; closeModal(); toast('打开这个窗口以后，教授名单又变过了。这次没有导入，请重新选一次文件', true, 10000); return; }
+    for (; i < list.length; i += 150) { const r = await rpc('profs_import', {rows: list.slice(i, i + 150)}); n += r.new; u += r.updated; }
+    if ((PRF.pendSch || []).length) await rpc('prof_schools_import', {rows: PRF.pendSch}).catch(e => toast(`教授导好了，学校的大学院资料没导进去：${e.message}`, true, 10000)); }
   catch(err) { toast(`导入到第 ${i + 1} 位（${list[i].school} ${list[i].name}）附近时出错了：${err.message}。前面 ${i} 位已经导入。改好以后把整份再导一次就行，不会重复`, true, 15000); return; }
   finally { PRF.run = false; document.body.classList.remove('busy'); prfForget(); PRF.statAt = 0; }
   PRF.pend = null; closeModal(); await prfStat(true); await load().catch(() => {}); if (S.page === 'schools') render(); toast(`导入完成：新增 ${n} 位，更新 ${u} 位`, false, 8000);

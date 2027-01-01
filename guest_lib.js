@@ -16,7 +16,7 @@ const LB_VISUAL = ['fine', 'design', 'anime', 'film'], LB_CAT = {美术: ['fine'
 function libWords(text){
   return String(text || '').trim().split(/[\s　,，、;；]+/).filter(Boolean).slice(0, 8).map(raw => {
     const w = fz(raw); if (!w) return null;
-    const a = [...new Set([w, ...fzWord(w)])].filter(Boolean).slice(0, 12), s = FZ_ALIAS_N.filter(g => g.all.some(x => a.some(k => x.includes(k)))).map(g => g.key).slice(0, 40);
+    const a = [...new Set([w, ...fzWord(w)])].filter(Boolean).slice(0, 16), s = FZ_ALIAS_N.filter(g => g.all.some(x => a.some(k => x.includes(k)))).map(g => g.key).slice(0, 40);
     const who = /^(学)?(美术|艺术|艺考)(生|类|考生|类考生|的|方向|专业)?$/.exec(w);   // 说的是学生是哪一类考生（w 已经统一过简体繁体）
     const c = who && (who[1] || who[3]) ? (who[2] === '美术' ? LB_VISUAL : LB_CAT.艺术) : [...new Set(Object.entries(LB_CAT).filter(([k]) => a.includes(fz(k))).flatMap(([, v]) => v))];   // 一整类的词：中文、日文、英文哪种写法都一样（デザイン、design ＝ 设计）
     return {a, s, c};
