@@ -49,7 +49,7 @@ function libLoad(){   // G.lib：''＝还没加载；on＝加载好了；wait＝
   const v = (((document.querySelector('script[src*="guest.js"]') || {}).src || '').split('?')[1]) || 'v=x';
   const one = f => LIBP[f] || (LIBP[f] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = `${f}?${v}`; s.onload = res; s.onerror = () => { s.remove(); delete LIBP[f]; rej(new Error(f)); }; document.body.appendChild(s); }));
   const late = setTimeout(() => { if (G.lib === 'wait') { G.lib = 'bad'; draw(); } }, window.LIB_WAIT_TEST || 20000);
-  Promise.all([one('search.js'), one('school_fields.js')]).then(() => one('guest_lib.js')).then(() => { clearTimeout(late); G.lib = 'on'; draw(); }, () => { clearTimeout(late); G.lib = 'bad'; draw(); });
+  Promise.all([one('search.js'), one('school_fields.js'), one('profs.js')]).then(() => one('guest_lib.js')).then(() => { clearTimeout(late); G.lib = 'on'; draw(); }, () => { clearTimeout(late); G.lib = 'bad'; draw(); });
 }
 function libCss(){ if (document.getElementById('lib-css')) return; const l = document.createElement('link'); l.id = 'lib-css'; l.rel = 'stylesheet'; l.href = 'guest_lib.css?' + ((((document.querySelector('script[src*="guest.js"]') || {}).src || '').split('?')[1]) || 'v=x'); document.head.appendChild(l); document.title = 'AI 看画 · 查院校库'; }
 function libPage(){

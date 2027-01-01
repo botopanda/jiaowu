@@ -109,7 +109,7 @@ function targetCard(t, edit){
     ${DATE_KEYS.filter(([k]) => t[k] && exInfoOf(t,k).note).map(([k,l]) => `<div class="small"><span class="muted">${l}</span> ${esc(exInfoOf(t,k).note)}</div>`).join('')}
     ${nx ? `<div class="xs" style="color:${nx.days<=14?'var(--seal)':'var(--gold-text)'}">下一个：${nx.label} ${fmtMD(nx.date)}（还有 ${nx.days} 天）</div>` : ''}
     ${t.next_step ? `<div class="small"><span class="muted">下一步</span> ${esc(t.next_step)}</div>` : ''}
-    <div class="muted xs">资料状态：${esc(t.doc_status||'待梳理')}</div></section>`;
+    ${typeof tpBlock === 'function' ? tpBlock(t, edit) : ''}<div class="muted xs">资料状态：${esc(t.doc_status||'待梳理')}</div></section>`;
 }
 function targetsView(sid, edit){
   const ts = targetsOf(sid);
@@ -398,6 +398,8 @@ document.addEventListener('click', async e => {
     case 'tg-new': targetForm(v); break;
     case 'tg-edit': { const t=(DB.targets||[]).find(x=>x.id===v); targetForm(t.student_id, v); break; }
     case 'tg-save': { const [sid,tid]=v.split('|'); if(!val('tg-school').trim()){toast('请填写大学／专业',true);break;} if(!val('tg-tier')){toast('请选择级别',true);break;}
+      const was = tid && (DB.targets||[]).find(x=>x.id===tid), ps = was && typeof tpOf === 'function' ? tpOf(tid) : [];   // 换了学校：下面的意向教授不会自己走，先说一声
+      if (ps.length && tpSchool(was) !== tpSchool({school: val('tg-school')}) && !confirm(`这所志望校下面有 ${ps.length} 位意向教授（${ps.map(x=>x.name).join('、')}）。换了学校，他们还会留在下面，要自己删。继续保存吗？`)) break;
       const d={student_id:sid, tier:val('tg-tier'), seq:val('tg-seq'), school:val('tg-school'), exam_way:val('tg-way'), requirement:val('tg-req'), score_req:val('tg-score'), status:val('tg-status'), result:val('tg-result'), doc_status:val('tg-doc'), next_step:val('tg-next'), program_id:val('tg-pid'), round_id:val('tg-rid')};
       DATE_KEYS.forEach(([kk])=>d[kk]=val('tg-'+kk)); if(tid){ d.id=tid; d.ver=val('tg-ver'); } const xi=tgExamInfo(); if(xi) d.exam_info=xi;
       await act('target_save', {d}, '已保存'); if (S.page === 'apply') { closeModal(); render(); } else studentModal(sid,'target'); break; }   // 2026-11-25：在「升学与出愿」页里改的，保存后留在这一页

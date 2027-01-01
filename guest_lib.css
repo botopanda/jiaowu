@@ -12,7 +12,7 @@ body.v2 .lb-f select{width:100%;min-width:0;min-height:42px;font-size:14px}
 .lb-clr{margin:10px 0 0;text-align:right;font-size:13px}
 .lb-n{margin:22px 0 12px;font-size:14px;line-height:1.8;color:var(--muted)}
 .lb-n b{color:var(--ink)}
-.dim{opacity:.55}
+.lb-n.dim,.lb-list.dim{opacity:.55}
 .lb-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lb-quick button{all:unset;box-sizing:border-box;padding:14px 16px;background:var(--sunk,#f3f3f1);border-radius:12px;font-size:14px;font-weight:700;cursor:pointer}
 .lb-list{display:grid;gap:10px;margin-bottom:16px}
@@ -33,4 +33,44 @@ body.v2 .lb-i{padding:0;margin:0;overflow:hidden}
 .lb-kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px 14px;margin:0}
 .lb-kv dt{color:var(--muted)}.lb-kv dd{margin:0}
 .lb-a{margin-top:18px;align-items:center}
+/* 学部 / 大学院切换（2027-01-01；教务的院校库也用） */
+.lb-side{display:inline-flex;gap:4px;margin:0 0 14px;padding:4px;background:var(--sunk,#f3f3f1);border-radius:11px}
+.lb-side button{all:unset;box-sizing:border-box;padding:8px 22px;border-radius:8px;font-size:14.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.lb-side button.on{background:var(--surface,#fff);color:var(--ink);box-shadow:0 1px 3px rgba(15,15,15,.12)}
+.lb-side button:focus-visible,.prf-l:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+/* 教授名单、意向教授（profs.js） */
+.prf{margin:16px 0}
+.prf-t{margin:0 0 8px;font-size:13.5px;font-weight:700;color:var(--muted)}
+.prf-t b{color:var(--ink)}
+.prf-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.prf-i{display:grid;gap:5px;padding:12px 14px;background:var(--sunk,#f7f7f5);border-radius:10px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.prf-h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.prf-h b{font-size:15px}
+.prf .prf-i p{margin:0}
+.prf-i .art-chip{background:var(--surface,#fff)}
+.prf-i .art-chip.ok{background:#e3f3e8}.prf-i .art-chip.bad{background:#fbe4e1}.prf-i .art-chip.mid{background:#fdf0d5}
+.prf-w{font-size:13px;color:var(--muted)}.prf-w b{color:var(--ink)}
+.prf-b{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px}
+.prf-b a{color:var(--gold-text,#8a5a00);text-underline-offset:3px}
+.prf .prf-b .btn{margin-left:auto;background:var(--surface,#fff)}
+.prf-l{all:unset;margin-left:10px;font-size:13px;font-weight:400;color:var(--gold-text,#8a5a00);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.prf-g{margin:14px 0 8px;font-size:13px;color:var(--muted)}
+.prf-m{margin-top:10px}
+.prf-x{margin:-8px 0 12px}
+.prf-st{margin:0 0 12px;line-height:1.8}
+.tp{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--line,#ebebea)}
+.tp-i{display:grid;gap:2px}
+.tp-i .tp-e{margin-left:auto}
+.tp-r{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:14px;color:var(--ink);cursor:pointer}
+/* 教务系统里的「院校库」页（老师、学生、家长） */
+.lb-app{width:100%;max-width:760px;margin:0 auto;padding-bottom:24px}
+.lb-ttl{margin:0 0 6px;font-size:22px;font-weight:800}
+.lb-app .g-sub{margin:0 0 18px;color:var(--muted);line-height:1.8;font-size:14px}
+.lb-app .g-note{margin:0;line-height:1.8}
+.lb-app .g-card{padding:18px;display:grid;gap:12px}
+.lb-app .btn.g-big{justify-content:center;width:100%;min-height:46px;font-size:15px}
+.lb-app .btn.g-big.off{opacity:.55;pointer-events:none}
+.lb-app .lb-q input{flex:1;min-width:0;padding:11px 14px;font-size:16px}
+.lb-app .lb-f select{width:100%;min-width:0;min-height:42px}
+.lb-app .lb-i{padding:0;overflow:hidden}
 @media (max-width:560px){.lb-f{grid-template-columns:1fr 1fr}.lb-kv{grid-template-columns:1fr;gap:0}.lb-kv dd{margin-bottom:8px}.lb-h{padding:14px}.lb-b{padding:2px 14px 16px}}

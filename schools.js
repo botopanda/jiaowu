@@ -203,7 +203,20 @@ function progQuickHit(p, kind, sit){   // sit＝选了「学生情况」：只�
 // art＝再往下分的大类：艺术的（fine、music……）或者文理的（hum、eng……，2026-12-06）；sub＝细分方向。选了艺术时细分方向只认艺术专业的
 const progCatHit = (p, f) => !f.art || !!f.sub || (isWlKey(f.art) ? wlCats(p).includes(f.art) : isArt(p) && artCats(p).includes(f.art));
 const progSubHit = (p, f) => !f.sub || ((f.track !== '艺术' || isArt(p)) && pfVals(p, 'field').includes(f.sub));
-const progMatch = f => (PROG || []).filter(p => (!f.quick || progQuickHit(p, f.quick, f.visa)) && ['year','level','field','school_type','language'].every(k => !f[k] || pfVals(p, k).includes(f[k])) && trkHit(p, f.track) && progCatHit(p, f) && progSubHit(p, f) && visaHit(p, f.visa) && fzHit(f.q || '', progHay(p)));
+// 学部 / 大学院分开看（2027-01-01，第 93 步）：院校库里有了大学院的专业、或者导入过教授才分；选了「类别」里的哪一种，就按那一种
+let PROG_SIDE = '部';
+const isGrad = p => p.level === '大学院' || p.level === '研究生';
+const progHasG = () => { if (!PROG) return false; if (PROG._hg === undefined) PROG._hg = PROG.some(isGrad); return PROG._hg; };
+const progSides = () => progHasG() || !!(typeof PRF !== 'undefined' && PRF.stat && PRF.stat.profs);
+const progSide = () => { if (!PROG || !progSides()) return PROG || []; const k = '_side' + PROG_SIDE; return PROG[k] || (PROG[k] = PROG.filter(p => isGrad(p) === (PROG_SIDE === '院'))); };
+const progSideBar = () => progSides() ? `<div><div class="lb-side" role="group" aria-label="学部还是大学院">${[['部', '学部'], ['院', '大学院']].map(([k, l]) => `<button type="button" class="${PROG_SIDE === k ? 'on' : ''}" aria-pressed="${PROG_SIDE === k}" data-act="pg-side" data-v="${k}">${l}</button>`).join('')}</div></div>` : '';
+const progPh = () => PROG_SIDE === '院' && progSides() ? '搜学校、研究科、专攻、教授的名字、研究内容' : '搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda';
+const progSameKey = p => [p.year, p.school, p.faculty || '', p.dept || '', p.level === '研究生' ? 'k' : ''].join('|');   // 同一个专攻的大学院和研究生（非正规生）是两条，和数据库一样
+// 大学院：搜了字就把对得上的教授也列出来
+const progProfs = () => { if (PROG_SIDE !== '院' || !progSides() || typeof prfSlot !== 'function') return ''; const w = libWords(PF.q || ''); return w.length ? prfSlot({w}, {mode: 'search', quiet: true, wait: 500}) : ''; };
+// 「AI 找学校」没写明学部还是大学院时，也按现在选的这一格找；大学院的专业还一个都没有的时候找全部
+const progPool = () => typeof AIM !== 'undefined' && AIM.on && !progHasG() ? PROG || [] : progSide();
+const progMatch = f => (f.level ? PROG || [] : progPool()).filter(p => (!f.quick || progQuickHit(p, f.quick, f.visa)) && ['year','level','field','school_type','language'].every(k => !f[k] || pfVals(p, k).includes(f[k])) && trkHit(p, f.track) && progCatHit(p, f) && progSubHit(p, f) && visaHit(p, f.visa) && fzHit(f.q || '', progHay(p)));
 // 列表上选了「学生情况」的时候：卡片右边的「下一轮」、按截止日排序，都只看这种学生能考的那几轮
 const progRs = p => PF.visa ? (p.rounds || []).filter(r => visaOk(r, PF.visa)) : (p.rounds || []);
 const progCountTxt = list => { const u = progUniq(list); return `共 ${u} 个专业${list.length > u ? `（${list.length} 条，含不同年度）` : ''}`; };
@@ -244,7 +257,7 @@ function progArrive(){   // 读回来了：人正在搜索框里打字就只把�
   render();
 }
 function progGate(v2){   // 返回要先显示的东西；空＝可以画列表了
-  if (typeof AIM !== 'undefined' && AIM.on && typeof aimView === 'function') return aimView();   // 正在看「按学生情况找」的结果（aimatch.js）
+  if (typeof AIM !== 'undefined' && AIM.on && typeof aimView === 'function') return (progHasG() ? `<p class="muted small">没写明要学部还是大学院的，这次在「${PROG_SIDE === '院' ? '大学院' : '学部'}」里找。要找另一边，先返回，换一格再找。</p>` : '') + aimView();   // 正在看「按学生情况找」的结果（aimatch.js）
   progStale();
   if (PROG && (PS_ON || !progBig())) return '';
   if (!PROG) {
@@ -280,7 +293,7 @@ function psParts(v2, all){   // all＝连下拉的选项、最下面那行总数
     : wlTrk(PS.track) ? psSubSel(WL_CATS.map(([k, l, ws]) => { const have = wlHave(PS.track); return [k, l, ws.filter(w => !have || have.has(w) || w === PS.sub)]; })) : '';
   const visa = `<select id="ps-visa" aria-label="学生情况">${VISA_SIT.map(([v, l]) => `<option value="${v}" ${v === (PS.visa || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   x.f = sel('year', '年度') + sel('level', '类别') + (v2 ? '' : sel('field', '方向')) + sel('school_type', '学校类型') + sel('language', '授课语言') + trk + sub + visa;   // 「方向」只有旧版还有（旧版没有文理艺、细分方向）
-  x.note = PROG ? `院校库一共 ${progUniq(PROG)} 个专业、${new Set(PROG.map(p => p.school)).size} 所学校。先搜、再看，打开就快。<button type="button" class="ps-link" data-act="ps-all">全部列出来 ›</button>` : '';
+  x.note = PROG ? `院校库${progSides() ? (PROG_SIDE === '院' ? '的大学院' : '的学部') : ''}一共 ${progUniq(progSide())} 个专业、${new Set(progSide().map(p => p.school)).size} 所学校。先搜、再看，打开就快。<button type="button" class="ps-link" data-act="ps-all">全部列出来 ›</button>` : '';
   return x;
 }
 // 「细分方向」下拉：groups＝[[大类代号, 大类名, [细分方向…]]…]（已经只留院校库里真有的）；每组第一项是「这一大类（全部）」（值写成 @大类代号）（2026-12-06）
@@ -291,7 +304,7 @@ function psSubSel(groups){
 }
 function progStart(v2){
   const x = psParts(v2, true);
-  return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}"><div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="搜学校、学部、学科（中日英文都行）" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
+  return `<div class="ps-wrap" data-v2="${v2 ? 1 : ''}">${progSideBar()}<div class="ps-big"><input type="search" id="ps-q" value="${esc(PS.q)}" placeholder="${PROG_SIDE === '院' && progSides() ? progPh() : '搜学校、学部、学科（中日英文都行）'}" aria-label="搜院校库"><button class="btn pri" data-act="ps-go">搜索</button></div>
     <div class="ps-f">${x.f}</div><div class="ps-n" id="ps-n">${x.n}</div>
     <div class="ps-lab">${x.lab}</div><div class="ps-quick">${x.quick}</div>${typeof aimBox === 'function' ? aimBox() : ''}<div class="ps-note">${x.note}</div><div class="ps-chkbox">${progChkNote()}</div></div>`;
 }
@@ -343,12 +356,14 @@ const staleTag = p => { const v = pv(p, 'verified_on'); return v && dBetween(v, 
 function pgSchools(){
   PROG_OLD = true; PF.track = ''; PF.art = ''; PF.sub = ''; PF.sort = '';   // 旧版没有「文理艺」按钮和排序：从新版切回来时，不能还留着看不见、清不掉的筛选（2026-11-25）
   const head =`<div class="ph"><h2>院校库</h2><span class="row"><a class="btn sm" href="院校库导入模板.xlsx" download>下载 Excel 模板</a>
-    <label class="btn sm" for="prog-file">导入 Excel</label><input type="file" id="prog-file" accept=".xlsx,.csv" data-change="prog-import" hidden>${typeof resImportBtn === 'function' ? resImportBtn() : ''}
+    <label class="btn sm" for="prog-file">导入 Excel</label><input type="file" id="prog-file" accept=".xlsx,.csv" data-change="prog-import" hidden>${typeof resImportBtn === 'function' ? resImportBtn() : ''}${typeof prfImportBtn === 'function' ? prfImportBtn() : ''}
     <button class="btn pri" data-act="prog-new">＋ 添加专业</button></span></div>
   <div class="hint">一个专业一张卡片，点开看全部资料和各轮入试日期。学生的「大学与出愿」可以直接从这里带入。导入时，同年度、同学校、同学部学科的会更新，其他的新增。</div>`;
-  const gate = progGate(false); if (gate) return head + gate;   // 还没读进来：正在读 / 搜索首页
+  if (typeof prfStat === 'function') prfStat();   // 教授库有多少位（读过的 10 分钟内不重读）
+  const stLine = typeof prfStatLine === 'function' ? prfStatLine() : '';
+  const gate = progGate(false); if (gate) return head + stLine + gate;   // 还没读进来：正在读 / 搜索首页
   const sel = (k, label) => `<select id="pf-${k}" aria-label="${label}"><option value="">${label}：全部</option>${pfOpts(k).map(x => `<option ${x===PF[k]?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
-  return head + progResBar() + `<div class="row"><input type="search" id="pf-q" placeholder="搜学校、学部、学科、关键词；中文、日文、英文都行，例：早稻田 / waseda" value="${esc(PF.q)}" style="flex:1;min-width:200px">
+  return head + progResBar() + progSideBar() + stLine + `<div class="row"><input type="search" id="pf-q" placeholder="${progPh()}" value="${esc(PF.q)}" style="flex:1;min-width:200px">
     ${sel('year','年度')}${sel('level','类别')}${sel('field','方向')}${sel('school_type','学校类型')}${sel('language','授课语言')}${visaSel()}</div>
   <div id="pg-list">${progList()}</div>`;
 }
@@ -378,7 +393,7 @@ const progCmpAll = (a, b) => pyCmp(progSchoolKey(a), progSchoolKey(b)) || (a.sch
 // 筛选用的值：「方向」可能写了两个（「机械、工学」），拆开算，选「工学」也能筛出来
 // 授课语言：各轮不一样的写成「【某某选拔】英语」一行一轮（2026-12-31），筛的时候只要有一轮是就算
 const pfVals = (p, k) => k === 'language' ? [...new Set(String(pv(p, k)).split('\n').map(s => s.replace(/^【[^】]*】/, '').trim()))] : k === 'field' ? String(pv(p, k)).split(/[、,，\/／]/).map(s => s.trim()).filter(Boolean) : [String(pv(p, k))];
-const pfOpts = (k, src) => [...new Set((src || PROG).flatMap(p => pfVals(p, k)).filter(Boolean))].sort(k === 'field' ? pyCmp : undefined);
+const pfOpts = (k, src) => [...new Set((src || (typeof AIM !== 'undefined' && AIM.on ? PROG || [] : progSide())).flatMap(p => pfVals(p, k)).filter(Boolean))].sort(k === 'field' ? pyCmp : undefined);
 // 艺术（2026-11-25）：「文理艺」按考试方式分；学的是艺术类内容的（「方向」里写了设计、美术、音乐……），考试按文科 / 理科考，点「艺术」也查得出来
 const ART_FIELD = /艺术|美术|设计|动画|漫画|游戏|影像|电影|写真|摄影|音乐|表演|戏剧|舞蹈|服装|时装|工艺|插画|书法|声优|造形/;
 // 2026-12-05：「方向」里写的是细分方向（演奏、绘画、广播……）的，按整个词认是不是艺术；媒体传播、信息技术、建筑（工学部考理科的）不算。
@@ -403,7 +418,7 @@ const wlCatsOfWord = w => WL_CATS.filter(c => c[2].includes(w)).map(c => c[0]); 
 const wlTrk = t => t === '文科' || t === '理科';
 function wlCats(p){ if (p._wc) return p._wc; const t = pfVals(p, 'field'); return (p._wc = WL_CATS.filter(c => c[2].some(w => t.includes(w))).map(c => c[0])); }   // 这个专业沾文理的哪几个大类（算一次记住）
 // 某个文理艺下面，院校库里真有专业标了的细分方向（按院校库这一版记住）
-const wlHave = t => { if (!PROG) return null; const m = PROG._wlh || (PROG._wlh = {}); return m[t] || (m[t] = new Set(PROG.filter(p => trkHit(p, t)).flatMap(p => pfVals(p, 'field')))); };
+const wlHave = t => { if (!PROG) return null; const B = progSide(), m = B._wlh || (B._wlh = {}); return m[t] || (m[t] = new Set(B.filter(p => trkHit(p, t)).flatMap(p => pfVals(p, 'field')))); };
 //   写明了不是艺术内容的：方向只标了文理的细分方向（法学、心理学、历史、放射技术……；建筑除外），考试就算按艺术类考，「艺术」也不收（任务54 高 3；2026-12-06 扩到整张文理词表）
 const ART_NOT_CREATIVE = ['建筑', '媒体传播', '信息技术'], NONART_MARK = [...new Set(['语言教育', ...WL_SUBS.filter(w => w !== '建筑')])];
 const artTok = t => ART_FIELD.test(t) || (ART_SUBS.includes(t) && !ART_NOT_CREATIVE.includes(t));
@@ -428,8 +443,8 @@ const MAJOR_SUBS = [...new Set([...ART_SUBS, ...WL_SUBS])];   // 艺术＋文理
 const artSubCats = w => ART_CATS.filter(c => c[2].includes(w)).map(c => c[0]);   // 这个细分方向属于哪个大类
 // 院校库「艺术」菜单再往下的细分方向（2026-12-05）：某一大类下面有哪些（其他＝文艺创作、艺术管理、艺术教育；媒体传播、信息技术不是创作类，不列）
 const artSubsOf = k => k === 'other' ? ART_SUBS.filter(s => !artSubCats(s).length && !ART_NOT_CREATIVE.includes(s)) : ART_SUBS.filter(s => artSubCats(s).includes(k));
-const artCatHas = k => { if (!PROG) return true; const m = PROG._acs || (PROG._acs = new Set(PROG.filter(isArt).flatMap(artCats))); return m.has(k); };   // 院校库里有这一大类的艺术专业
-const artSubHas = s => { if (!PROG) return true; const m = PROG._subs || (PROG._subs = new Set(PROG.filter(isArt).flatMap(p => pfVals(p, 'field')))); return m.has(s); };   // 院校库里真有标了它的艺术专业
+const artCatHas = k => { if (!PROG) return true; const B = progSide(), m = B._acs || (B._acs = new Set(B.filter(isArt).flatMap(artCats))); return m.has(k); };   // 院校库里有这一大类的艺术专业
+const artSubHas = s => { if (!PROG) return true; const B = progSide(), m = B._subs || (B._subs = new Set(B.filter(isArt).flatMap(p => pfVals(p, 'field')))); return m.has(s); };   // 院校库里真有标了它的艺术专业
 // 细分方向的别的叫法（中文、日文）：「不要映画」和「不要电影」一样，只去掉标了电影的（任务55 高 2）。
 //   只放真正同义的叫法；比细分方向更窄的（油画、日本画、陶艺、インテリア……）不放——「不要油画」不能把整个绘画都去掉，那种词按学科名去掉（任务56）
 const ART_SUB_ALIAS = {电影: ['映画', 'フィルム'], 写真: ['摄影', 'フォト', 'フォトグラフィー', '照片'], 影像: ['映像', '视频'], 动画: ['アニメ', 'アニメーション'], 漫画: ['マンガ', 'コミック'],
@@ -461,7 +476,7 @@ const progFiltered = () => progMatch(PF);
 // 不分学校块、一张张平铺的时候（按截止日排、旧版）：一次先画 400 张，下面给「再显示后面的」；换了条件、排序就从头来（近四千张一起画，旧一点的手机要卡好几秒）
 const PG_STEP = 400;
 function progCap(total){
-  const sig = PS_KEYS.map(k => PF[k] || '').join('|') + '|' + (PF.quick || '') + '|' + (PF.sort || '');
+  const sig = PROG_SIDE + PS_KEYS.map(k => PF[k] || '').join('|') + '|' + (PF.quick || '') + '|' + (PF.sort || '');
   if (progCap.sig !== sig) { progCap.sig = sig; progCap.n = PG_STEP; }
   return Math.min(total, progCap.n);
 }
@@ -478,9 +493,9 @@ function progList(){
   if (!PROG.length) return `<div class="card empty">院校库还是空的。点右上角「下载 Excel 模板」，填好后「导入 Excel」；也可以「添加专业」一个个录。</div>`;
   progCap(0);   // 先对一下条件、排序变没变（变了就回到先画 400 张）
   const list = progFiltered();
-  if (!list.length) return `<div class="card empty">${progNone()}</div>`;
+  if (!list.length) return progProfs() + `<div class="card empty">${progNone()}</div>`;
   if (PF.quick && typeof v2ScDue === 'function') list.sort((a, b) => v2ScDue(a).localeCompare(v2ScDue(b)) || progCmpAll(a, b));   // 点了「快截止的」「出愿中的」：最急的排前面
-  return `<div class="muted xs" style="margin:2px 0 6px">${progCountTxt(list)}${PF.quick ? ' · 按下一次出愿截止日，从近到远' : ''}${progDeepMore()}</div>` + list.slice(0, progCap(list.length)).map(progCard).join('') + progMore(progCap(list.length), list.length);
+  return progProfs() + `<div class="muted xs" style="margin:2px 0 6px">${progCountTxt(list)}${PF.quick ? ' · 按下一次出愿截止日，从近到远' : ''}${progDeepMore()}</div>` + list.slice(0, progCap(list.length)).map(progCard).join('') + progMore(progCap(list.length), list.length);
 }
 const SHOWN_IN_HEAD = ['year','level','track','field','school','school_cn','school_en','region','school_group','faculty','dept','school_ord','school_type','intake','campus','url','url2'];
 /* 2026-11-25 全面检查：院校库到了 3,900 个专业、7,300 轮以后，每张卡片连里面的表格一起画，整页有 38 万个格子、13MB，每敲一个字要卡 1 秒多。
@@ -506,7 +521,7 @@ function progBody(p){
           <td class="num">${dS(r.apply_start)}${r.apply_start||r.apply_end?'–':''}${dS(r.apply_end)}</td><td class="num">${dS(r.docs_due)}</td><td class="num">${dS(r.first_result)}</td><td class="num">${dS(r.written_date)}</td><td class="num">${dS(r.interview_date)}</td><td class="num">${dS(r.result_date)}</td><td class="num">${dS(r.procedure_due)}</td>
           <td class="xs">${esc(rv(r,'content'))}${rExtra.filter(f => !['r_mode','r_place','content','r_visa','r_intake','r_url','r_url2'].includes(f.k) && rv(r, f.k)).map(f => `<div class="muted">${esc(rv(r, f.k))}</div>`).join('')}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="muted small">还没有填入试日期</div>'}
-      ${typeof resSlot === 'function' ? resSlot(p) : ''}
+      ${isGrad(p) ? (typeof prfSlot === 'function' ? prfSlot({school: p.school, faculty: p.faculty || '', dept: p.dept || ''}, {mode: 'dept', pid: p.id}) : '') : typeof resSlot === 'function' ? resSlot(p) : ''}
       ${pv(p,'campus')?`<div class="small" style="white-space:pre-wrap"><span class="muted">校区：</span>${mixHtml(p, pv(p,'campus'))}</div>`:''}
       <div class="pg-grps">${groups}</div>
       <div class="row">${webUrl(p,'url')?`<a class="btn sm" href="${esc(webUrl(p,'url'))}" target="_blank" rel="noopener">官方入试页面</a>`:''}${webUrl(p,'url2')?`<a class="btn sm" href="${esc(webUrl(p,'url2'))}" target="_blank" rel="noopener">募集要项 PDF</a>`:''}${rs.some(r => rLinks(r)) ? `<span class="muted xs" id="pg-linknote">${webUrl(p,'url') && webUrl(p,'url2') ? '有的轮次用的是另一个页面 / 另一份要项，链接在上面那一轮的名称下面' : '官方页面 / 要项 PDF 有的是按轮次给的，链接在上面各轮的名称下面；名称下面没有链接的那一轮，表里没填'}</span>` : ''}
@@ -551,6 +566,7 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('.pg-card') &&
 
 /* ───────── 添加 / 编辑 ───────── */
 function sfInput(f, val, cls){
+  if (f.k === 'note' || f.k === 'r_note') f = {...f, l: f.l + '（学生、家长、外部链接看得到；内部的事写在「内部备注」）'};   // 从第 89 步起是公开的
   const id = cls ? '' : `id="pg-${f.k}"`, c = cls ? `class="${cls}-${f.k}"` : '';
   const ph = f.h ? `placeholder="${esc(f.h)}"` : '';
   // 2026-12-09：按轮次分开写的内容（【Ⅰ期】…换行【Ⅱ期】…）带着换行——单行框、下拉框装不下换行，这时一律用多行框，保存以后换行还在
@@ -562,7 +578,7 @@ function sfInput(f, val, cls){
   return `<label class="field"><span>${f.l}</span><input type="text" ${id} ${c} value="${esc(val??'')}" ${f.k === 'school_ord' ? 'inputmode="decimal"' : ''} ${ph}></label>`;
 }
 function progForm(p){
-  p = p || {year: (+TODAY.slice(0,4) + (TODAY.slice(5,7) >= '04' ? 1 : 0)), level:'学部', info:{}, rounds:[{}]};
+  p = p || {year: (+TODAY.slice(0,4) + (TODAY.slice(5,7) >= '04' ? 1 : 0)), level: PROG_SIDE === '院' && progSides() ? '大学院' : '学部', info:{}, rounds:[{}]};
   const block = g => { const fs = SF_P.filter(f => f.g === g); return `<b class="small">${g}</b><div class="fields pg-fields">${fs.map(f => sfInput(f, pv(p, f.k))).join('')}</div>`; };
   openModal(`${mHead(p.id ? '编辑专业' : '添加专业')}
   ${block('基本信息')}
@@ -601,9 +617,10 @@ async function progPicker(sid, tid){
 }
 function pkList(q){
   const src = PROG || []; if (!src.length) return '<div class="empty">院校库还是空的，先到左侧「院校库」导入</div>';
-  const hit = src.filter(p => fzHit(q || '', progHay(p))).sort(progCmpAll), show = hit.slice(0, 60);
+  const g = ((TG_DRAFT && stu(TG_DRAFT.sid)) || {}).grad === true, off = p => isGrad(p) === g ? 0 : 1;   // 大学院的学生先列大学院，学部的学生先列学部
+  const hit = src.filter(p => fzHit(q || '', progHay(p))).sort((a, b) => off(a) - off(b) || progCmpAll(a, b)), show = hit.slice(0, 60);
   return (show.length ? show.map(p => `<div class="card small pk-item">
-    <div class="row"><b>${esc(p.school)}</b><span>${esc(progName(p))}</span><span class="tag mute">${p.year}</span>${p.field?`<span class="tag gold">${esc(p.field)}</span>`:''}</div>
+    <div class="row"><b>${esc(p.school)}</b><span>${esc(progName(p))}</span><span class="tag mute">${p.year}</span>${isGrad(p) ? `<span class="tag blue">${esc(p.level)}</span>` : ''}${p.field?`<span class="tag gold">${esc(p.field)}</span>`:''}</div>
     <div class="row" style="margin-top:4px">${(p.rounds||[]).length ? p.rounds.map(r => `<button class="btn sm" data-act="pk-pick" data-v="${p.id}|${r.id}">${esc(r.name||'（未命名）')}${r.apply_end?` · ${dS(r.apply_end)} 截止`:''}</button>`).join('') : `<button class="btn sm" data-act="pk-pick" data-v="${p.id}|">带入（还没有轮次）</button>`}</div></div>`).join('') : '<div class="empty">没有找到，换个说法试试</div>')
     + (hit.length > show.length ? `<div class="muted xs">符合的还有 ${hit.length - show.length} 个没列出来，再多输几个字就能找到</div>` : '');
 }
@@ -626,7 +643,7 @@ async function importBusy(file){
   await new Promise(r => setTimeout(r, 60));
 }
 const importIdle = () => { document.body.classList.remove('busy'); const r = document.getElementById('toast-root'); if (r && /正在读表/.test(r.textContent)) { clearTimeout(toast.t); r.innerHTML = ''; } };
-async function readXlsx(buf){
+async function readXlsx(buf, want){   // want：要哪一张工作表（名字的写法）；不写＝院校库的
   XLSX_1904 = false;
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
   let eocd = -1;
@@ -661,7 +678,7 @@ async function readXlsx(buf){
   const wb = xml(await read('xl/workbook.xml')), rels = xml(await read('xl/_rels/workbook.xml.rels') || '<x/>');
   XLSX_1904 = /^(1|true)$/i.test(tags(wb, 'workbookPr')[0]?.getAttribute('date1904') || '');
   const sheets = [...tags(wb, 'sheet')];
-  const pick =sheets.find(s => /出愿数据库|院校库/.test(s.getAttribute('name'))) || sheets[0];
+  const pick =sheets.find(s => (want || /出愿数据库|院校库/).test(s.getAttribute('name'))) || sheets[0];
   let target = 'xl/worksheets/sheet1.xml';
   if (pick) { const rid = pick.getAttribute('r:id') || pick.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'); const rel = [...tags(rels, 'Relationship')].find(r => r.getAttribute('Id') === rid);
     if (rel) { const t = rel.getAttribute('Target'); target = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); } }
@@ -766,7 +783,7 @@ function rowsToPrograms(rows){
     const rowIt = p.info.intake || ''; if (hasRound) rd._it = rowIt;   // 这一行写的入学时期，先记着，后面看同一个专业里是不是有两种
     p.year =String(p.year || '').replace(/[^\d]/g, '').slice(0,4) || String(+TODAY.slice(0,4) + 1);
     if (p.level && !['学部','大学院','研究生','专门学校'].includes(p.level)) { warn.push(`第 ${line} 行「类别」写的是「${p.level}」，已按「学部」处理`); p.level = '学部'; }
-    const key = [p.year, p.school, p.faculty||'', p.dept||''].join('|');
+    const key = progSameKey(p);   // 同一个专攻的大学院和研究生分开（2027-01-01）
     if (!groups.has(key)) groups.set(key, {...p, info: {...p.info}, rounds: [], _rows: []});
     const g = groups.get(key);
     P_CORE.forEach(k => { if (p[k] && !g[k]) g[k] = p[k]; });
@@ -938,14 +955,14 @@ async function progImportFile(file){
     //   不然已有的专业会被算成「新增」，而且「空着就保留」的校内分类、校内顺序、文理艺会被清掉
     //   2026-12-01：另外读一份目录来比（学校、学部、学科、校内顺序都在目录里），不动页面上正在看的
     let cur; try { cur = (await progFetch(false, true)).list; } catch(e) { toast('院校库现在读不出来，先不导入（怕把已有的专业当成新的）。请稍后再试一次', true, 6000); return; }
-    const old = new Map(cur.map(p => [[p.year, p.school, p.faculty, p.dept].join('|'), p]));
+    const old = new Map(cur.map(p => [progSameKey(p), p]));
     list.forEach(p => {
-      const o = old.get([p.year, p.school, p.faculty||'', p.dept||''].join('|'));
+      const o = old.get(progSameKey(p));
       if (p.info.school_ord && !isFinite(progOrd(p))) { warn.push(`${p.school} ${progName(p)}：「校内顺序」写的是「${p.info.school_ord}」，不是数字，没有导入这一项${o && pv(o, 'school_ord') ? '（保留原来的）' : ''}`); delete p.info.school_ord; }
       // 校内分类、校内顺序、文理艺空着的：不在这里拿网页手里的旧值去填了，原样空着交上去，由数据库在写入那一刻保留当时的值（第 69 步；Codex 复查第 5 条）
     });
     const exist = new Set(old.keys());
-    const nUpd = list.filter(p => exist.has([p.year, p.school, p.faculty||'', p.dept||''].join('|'))).length;
+    const nUpd = list.filter(p => exist.has(progSameKey(p))).length;
     IMPORT_PENDING = list;
     openModal(`${mHead('导入院校库')}
     <div class="stats"><div class="stat"><small>专业</small><b>${list.length}</b></div><div class="stat"><small>入试轮次</small><b>${list.reduce((a,p)=>a+p.rounds.length,0)}</b></div>
@@ -963,6 +980,10 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const v = a.dataset.v, k = a.dataset.act;
   try {
+    if (k === 'pg-side' && v !== PROG_SIDE) {   // 学部 ↔ 大学院：搜的字留着，类别、方向这些两边不一样，清掉
+      if (document.querySelector('.ps-wrap')) psRead();
+      PROG_SIDE = v; ['level', 'track', 'art', 'sub'].forEach(x => { PF[x] = ''; PS[x] = ''; }); S.v2scOpen = {}; render();
+    }
     if (k === 'prog-new') progForm();
     if (k === 'prog-edit') {   // 编辑前取一份最新的完整资料（不拿手里可能旧了的）
       let p = null; document.body.classList.add('busy');
@@ -983,10 +1004,11 @@ document.addEventListener('click', async e => {
       d.rounds = d.rounds.filter(r => r.name || R_DATES.some(x => r[x]) || Object.keys(r.info).length);
       // 2026-11-25：「添加专业」填的年度、学校、学部、学科和库里已有的一模一样——以前会悄悄盖掉原来那个专业、删掉它的轮次
       const yr = String(d.year || '').replace(/[^\d]/g, '') || '2027';
-      if (!v && (PROG || []).some(x => String(x.year) === yr && x.school === d.school && (x.faculty || '') === (d.faculty || '') && (x.dept || '') === (d.dept || ''))) {
+      if (!v && (PROG || []).some(x => progSameKey(x) === progSameKey({...d, year: yr}))) {
         toast('这个专业院校库里已经有了（年度、学校、学部、学科都一样）。请关掉这个窗口，搜这所学校找到它，点开以后点「编辑」', true, 7000); return; }
       if (v) { d.id = v; if (a.dataset.ver) d.ver = a.dataset.ver; }   // 打开窗口时这个专业的「最后改动时间」：之后被别人改过、重新导入过，数据库就不让这份旧的盖上去（第 69 步）
       await act('program_save', {d}, '已保存'); closeModal();
+      PROG_SIDE = isGrad(d) ? '院' : '部';   // 存的是哪一边，就看哪一边
       if (!v) { Object.assign(PF, PF_CLEAR(), {q: d.school}); PS_ON = true; }   // 新加的专业：直接列出这所学校，看得到刚加的那个
       await progRefresh(false, !v);
     }
@@ -1069,6 +1091,8 @@ const psRead = () => { const t0 = PS.track; PS_KEYS.forEach(k => { const el = do
     if (moved || !(art ? ART_SUBS : wlTrk(PS.track) ? WL_SUBS : []).includes(PS.sub)) PS.sub = ''; } };
 function psCount(){ psRead(); psFill(false); }
 const PF_CLEAR = () => ({q: '', year: '', level: '', field: '', school_type: '', language: '', track: '', art: '', sub: '', visa: '', quick: '', sort: ''});
+// 大学院：没有对得上的专业，但有对得上的教授（名字、研究内容），也进列表去看
+async function psProf(f){ const w = PROG_SIDE === '院' && progSides() && f.q && typeof libWords === 'function' ? libWords(f.q) : []; if (!w.length) return false; try { return (await rpc('prof_find', {q: {w}})).n > 0; } catch (e) { return false; } }
 // 从搜索首页进列表：quick＝点的是哪个常用入口；o.all＝全部列出来；o.deep＝连要求、备注一起搜（把完整资料读进来）
 async function psGo(quick, o = {}){
   if (psGo.busy) return; psGo.busy = true;
@@ -1082,7 +1106,7 @@ async function psGo(quick, o = {}){
     if (onStart) {
       if (o.all) PS_KEYS.forEach(k => PS[k] = '');
       const f = {...PF_CLEAR(), ...PS, quick: quick || ''};
-      if (PROG.length && !progMatch(f).length) { psFill(false); toast(quick && psAny() ? `上面这些条件里，没有「${PS_QUICK[quick]}」专业` : quick ? `现在没有「${PS_QUICK[quick]}」专业` : '没有符合条件的专业，换个说法试试', true); return; }
+      if (PROG.length && !progMatch(f).length && !(await psProf(f))) { psFill(false); toast(quick && psAny() ? `上面这些条件里，没有「${PS_QUICK[quick]}」专业` : quick ? `现在没有「${PS_QUICK[quick]}」专业` : '没有符合条件的专业，换个说法试试', true); return; }
       if (f.sub && !f.art) f.art = f.track === '艺术' ? artSubCats(f.sub)[0] || 'other' : wlCatsOfWord(f.sub)[0] || '';   // 「艺术（全部）」「文科」下面直接选了细分方向：大类补上，列表上那一排细分方向才看得到、清得掉
       Object.assign(PF, f); if (quick) PF.sort = 'due';   // 「快截止的」「出愿中的」：默认按截止日从近到远排
       S.v2scOpen = {}; S.v2scAll = undefined;

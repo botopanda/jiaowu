@@ -30,6 +30,7 @@ function bookView(all){
     notes: all.notes.filter(n => sids.has(n.student_id)),
     scores: (all.scores||[]).filter(x => sids.has(x.student_id)),
     targets: (all.targets||[]).filter(x => sids.has(x.student_id)),
+    ...(all.target_profs ? {target_profs: all.target_profs.filter(x => sids.has(x.student_id))} : {}),
     reviews: (all.reviews||[]).filter(x => sids.has(x.student_id)),
     followups: (all.followups||[]).filter(x => sids.has(x.student_id)),
     files: (all.files||[]).filter(x => sids.has(x.student_id)),

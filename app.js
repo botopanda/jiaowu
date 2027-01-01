@@ -12,7 +12,7 @@ const SB_KEY = 'sb_publishable_Lgyp6nefs88z4X01-1v3wA_gPJNl8fW';   // 公开用�
 const PEEK_PID = new URLSearchParams(location.search).get('peek') || '';
 const PEEK = !!PEEK_PID;
 let PEEK_ADMIN = ''; if (PEEK) { try { PEEK_ADMIN = localStorage.getItem('jw_k') || ''; } catch(e) {} }
-const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'art_list', 'art_get', 'quick_list', 'guest_links', 'guest_items', 'exam_results_for', 'exam_results_summary', 'change_log_load', 'backup_status', 'ping']);
+const PEEK_OK = new Set(['app_load_peek', 'changes_load', 'checks_load', 'cv_load', 'msg_load', 'word_load', 'review_raw_load', 'admin_short_links', 'programs_load', 'programs_index', 'programs_by_ids', 'programs_stamp', 'lib_menu', 'lib_find', 'lib_get', 'prof_find', 'profs_stat', 'profs_links', 'art_list', 'art_get', 'quick_list', 'guest_links', 'guest_items', 'exam_results_for', 'exam_results_summary', 'change_log_load', 'backup_status', 'ping']);
 // 2026-11-21：链接里带来的新钥匙先不记，打开成功了才记（打不开的不会把这台设备原来记住的身份冲掉）
 let KEY_NEW = '';
 function readKey(){
@@ -54,7 +54,7 @@ const RPC_NOSIGN = new Set([...[...PEEK_OK].filter(f => !/^(art_|quick_|guest_)/
 async function ownerViewSync(fn){
   let own = false; try { own = !!(DB_ALL && DB_ALL.me && DB_ALL.me.owner); } catch(e) {}
   if (!own || PEEK || RPC_NOSIGN.has(fn)) return;
-  if ((fn === 'programs_import' || fn === 'exam_results_import') && ownerViewSync.b === S.book && Date.now() - (ownerViewSync.at || 0) < 3000) return;   // 导入院校库一批接一批：3 秒内不重复说（别的保存每次都说）
+  if ((fn === 'programs_import' || fn === 'exam_results_import' || fn === 'profs_import') && ownerViewSync.b === S.book && Date.now() - (ownerViewSync.at || 0) < 3000) return;   // 导入院校库一批接一批：3 秒内不重复说（别的保存每次都说）
   ownerViewSync.b = S.book; ownerViewSync.at = Date.now();
   // 2026-12-13：没说成就不往下存——以前不管，断网那一下会把 Panda 窗口里的东西记到 K 那本账
   let msg = '网络不太稳定，没连上，请稍后再试';
@@ -349,7 +349,7 @@ async function refresh(minGap = 3000){
     if (!LOAD_STALE) LOAD_STALE = lastLoad; loadBar(); return; }
   const busy = document.querySelector('.modal') || S.dirtyMain || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   // 2026-11-25：院校库页不跟着后台刷新重画（它的内容不在这次读的数据里；重画会把点开的学校、专业卡片全收起来）
-  if (!busy && !(S.page === 'schools' && document.querySelector('.pg-card[open], .v2-scblk[open]'))) render();
+  if (!busy && !(S.page === 'schools' && document.querySelector('.pg-card[open], .v2-scblk[open]')) && !document.getElementById('lb-root')) render();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && DB) refresh(30000); });
 
@@ -884,8 +884,8 @@ function phoneView(){
   if (me.role==='teacher'){
     const t = tea(me.teacher_id);
     const n = needFb().length + DB.feedbacks.filter(f => f.hw_sub && !f.hw_fb).length + fbBacked().length;
-    tabs = [['a','课表'],['b','我的学生'],['c','反馈·批改',n],['f','通关点检'],...(typeof pgArt==='function' ? [['g','作品评估']] : []),['d','我的']];
-    body = S.tab==='g' && typeof pgArt==='function' ? pgArt() : ({a:tSchedule,b:tStudents,c:tWrite,d:tMe,f:tChecks}[S.tab] || tSchedule)(t);
+    tabs = [['a','课表'],['b','我的学生'],['c','反馈·批改',n],['f','通关点检'],...(typeof pgArt==='function' ? [['g','作品评估']] : []),...(typeof libTab==='function' ? [['h','院校库']] : []),['d','我的']];
+    body = S.tab==='g' && typeof pgArt==='function' ? pgArt() : S.tab==='h' && typeof libTab==='function' ? libTab() : ({a:tSchedule,b:tStudents,c:tWrite,d:tMe,f:tChecks}[S.tab] || tSchedule)(t);
   } else if (me.role==='student'){
     const s = stu(me.student_id);
     tabs = sTabs(s); body = sView(s);   // 学生端在 student.js
@@ -895,9 +895,10 @@ function phoneView(){
   }
   // 电脑上菜单在左侧（和教务一样），手机上在底部（大拇指好点）；学生的左侧菜单上下多一张名片和「我的老师」
   const sd = ['student','parent'].includes(me.role) ? sSide(stu(me.student_id)) : {top:'', bottom:''};
+  const low = ['student','parent'].includes(me.role) ? tabs.filter(t => t[0] !== 'h') : tabs;   // 学生、家长手机上底部放不下「院校库」，从首页进
   return `<div class="layout pl"><nav class="side pside" aria-label="菜单">${sd.top}${tabs.map(([k,t,n])=>`<button class="nav ${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${navIcon(t)}<span>${t}</span>${n?`<span class="cnt">${n}</span>`:''}</button>`).join('')}${sd.bottom}</nav>
     <div class="pw"><div class="phone"><div class="p-body">${body}</div></div></div></div>
-    <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,t,n])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${navIcon(t)}<span>${t}</span>${n?`<span class="dot">${n}</span>`:''}</button>`).join('')}</nav>`;
+    <nav class="tabbar" style="grid-template-columns:repeat(${low.length},1fr)">${low.map(([k,t,n])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${navIcon(t)}<span>${t}</span>${n?`<span class="dot">${n}</span>`:''}</button>`).join('')}</nav>`;
 }
 function reqLine(q){
   if (!q) return '';

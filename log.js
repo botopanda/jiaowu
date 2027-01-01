@@ -31,12 +31,12 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-act=
 
 /* ───────── 怎么显示 ───────── */
 const LOG_TBL = {students:'学生', teachers:'老师', courses:'课程', lessons:'课', feedbacks:'课后反馈', requests:'改期 / 请假', lesson_changes:'老师申请',
-  month_plans:'月计划', reviews:'月度家长反馈', review_raw:'面谈纪要', scores:'成绩', targets:'目标学校', followups:'跟进记录', checklists:'通关点检表',
+  month_plans:'月计划', reviews:'月度家长反馈', review_raw:'面谈纪要', scores:'成绩', targets:'目标学校', target_profs:'意向教授', followups:'跟进记录', checklists:'通关点检表',
   check_items:'点检关卡', check_templates:'点检模板', student_msgs:'学生留言', msg_replies:'留言回复', files:'文件', teacher_files:'老师资料', teacher_notes:'老师备注',
   pay_status:'工资', people:'链接', programs:'院校库', program_rounds:'院校日程', exam_results:'往年入试结果', art_reviews:'作品评估', art_links:'外部链接', settings:'设置'};
 // 「全部」和前几类不含院校库的改动（2026-11-25），要看院校库的点最后一类「院校库与设置」
 const LOG_CATS = [['', '全部'], ['les', '课表', ['courses','lessons','lesson_changes','requests']], ['fb', '反馈与计划', ['feedbacks','month_plans','reviews','review_raw']],
-  ['stu', '学生档案', ['students','scores','targets','followups','checklists','check_items','student_msgs','msg_replies','teacher_notes','files','art_reviews','art_links']],
+  ['stu', '学生档案', ['students','scores','targets','target_profs','followups','checklists','check_items','student_msgs','msg_replies','teacher_notes','files','art_reviews','art_links']],
   ['tea', '老师与工资', ['teachers','teacher_files','pay_status']], ['link', '链接', ['people']], ['etc', '院校库与设置', ['programs','program_rounds','exam_results','check_templates','settings']]];
 const LOG_ROLE = {admin_top:'教务 · 管理', admin_normal:'教务', teacher:'老师', grader:'评估老师', student:'学生', parent:'家长', '':'系统'};
 const LOG_COL = {
@@ -67,6 +67,7 @@ const LOG_COL = {
   targets: {tier:'档次', requirement:'入试要求', score_req:'分数要求', doc_status:'资料状态', exam_way:'入试方式', apply_start:'出愿开始', apply_end:'出愿截止',
             docs_due:'资料截止', written_date:'笔试', interview_date:'面试', result_date:'放榜', procedure_due:'手续截止', status:'出愿状态', next_step:'下一步',
             first_result:'一次结果', exam_info:'考试时间备注', result:'出愿结果'},
+  target_profs: {name:'教授', title:'职位', area:'研究内容', status:'联系到哪一步', target_id:'志望校'},
   followups: {type:'方式', subject:'主题', task:'跟进事项', result:'结果', student_fb:'学生反馈', judgment:'判断', next_action:'下一步', next_date:'下次日期', confirm:'确认'},
   check_items: {stage:'阶段', name:'关卡', plan:'计划', level:'等级', passed_on:'通过日期'},
   check_templates: {name:'名称', items:'关卡', created_by_name:'建的人'},
@@ -93,7 +94,7 @@ const LOG_ENUM = {
 };
 // 不显示的栏目（内部编号、文件地址这些）
 // 「审批时间」「核对时间」这些和每条上面的时间重复，也不显示（「审批人」「核对」那一项还在）
-const LOG_HIDE = new Set(['id', 'skey', 'path', 'mime', 'ref', 'by_person', 'by_teacher', 'round_id', 'program_id', 'created_by', 'checklist_id', 'view_book', 'owner',
+const LOG_HIDE = new Set(['id', 'skey', 'path', 'mime', 'ref', 'by_person', 'by_teacher', 'round_id', 'program_id', 'created_by', 'checklist_id', 'prof_id', 'view_book', 'owner',
   'approved_at', 'back_at', 'reviewed_at', 'settled_at', 'handled_at', 'self_at', 'read_at', 'snap', 'uploaded_by_id',
   'ui_ver', 'ui_theme', 'ui_seen_at']);   // 2026-11-25：删掉一条链接时，这个人选的版本、配色不用列出来
 // 新增 / 删除时「看内容」里不再重复的（上面那句话已经写了是哪个学生、哪节课）
@@ -121,6 +122,7 @@ function logVal(t, c, v, full){
   if (typeof v === 'boolean') return v ? '是' : '否';
   if (c === 'student_id') return esc(logStu(v));
   if (c === 'teacher_id') return esc(logTea(v));
+  if (c === 'target_id') return esc(((logAll().targets || []).find(x => x.id === v) || {school:'（已删除的志望校）'}).school);
   if (c === 'scope' && Array.isArray(v)) { const kv = typeof isOwner === 'function' && isOwner() && S.book === 'K';   // 2026-11-28：K 视图里「负责范围」不列已经转进 Panda 的学生（潘、金那边数据库本来就不给）
     const ids = kv ? v.filter(id => DB.students.some(s => s.id === id)) : v; return ids.length ? esc(ids.map(logStu).join('、')) : '<span class="muted">空</span>'; }
   let s;
